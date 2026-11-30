@@ -551,9 +551,11 @@ export default function DashboardPage() {
           🏗️ {t.baustelle}
         </Link>
 
-        <Link href="/projekte/radnik" style={workerProjectButtonStyle}>
-          👷 {t.workerProjects}
-        </Link>
+        {isAdmin && (
+          <Link href="/projekte/radnik" style={workerProjectButtonStyle}>
+            👷 {t.workerProjects}
+          </Link>
+        )}
 
         {isAdmin && (
           <Link href="/projekte" style={adminProjectButtonStyle}>
