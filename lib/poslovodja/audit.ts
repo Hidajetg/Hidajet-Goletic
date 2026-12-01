@@ -29,8 +29,10 @@ export function auditSupervisorDraft(draft: SupervisorDraft): AuditFinding[] {
   // 3. Material catalog, photos and association.
   draft.materials.forEach((material, index) => {
     if (!material.catalogId || !material.name || !material.unit) add(3, "UNKNOWN_MATERIAL", `Material ${index + 1} must be matched to the catalog.`);
-    for (const n of [material.taken, material.used]) if (n === undefined || !Number.isFinite(n) || n < 0)
-      add(3, "INVALID_MATERIAL_QUANTITY", `Material ${index + 1} requires valid quantities.`);
+    if (material.taken === undefined && material.used === undefined)
+      add(3, "MISSING_MATERIAL_QUANTITY", `Material ${index + 1} needs a taken or used amount.`);
+    for (const n of [material.taken, material.used]) if (n !== undefined && (!Number.isFinite(n) || n < 0))
+      add(3, "INVALID_MATERIAL_QUANTITY", `Material ${index + 1} has an invalid quantity.`);
   });
   draft.photos.forEach((photo, index) => {
     if (!photo.storagePath) add(3, "MISSING_PHOTO_PATH", `Photo ${index + 1} has not been uploaded.`);
