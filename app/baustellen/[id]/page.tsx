@@ -430,6 +430,20 @@ const infoFields = [
   { key: "notizen", icon: "📝" },
 ];
 
+function googleMapsLink(input: string): string {
+  const value = input.trim();
+  if (!value) return "";
+  try {
+    const url = new URL(/^(www\.|maps\.app\.goo\.gl\/|goo\.gl\/|maps\.google\.|google\.com\/)/i.test(value) ? "https://" + value : value);
+    const host = url.hostname.toLowerCase();
+    if (["https:", "http:"].includes(url.protocol) &&
+        (host === "maps.app.goo.gl" || (host === "goo.gl" && url.pathname.startsWith("/maps")) ||
+         (["google.com", "www.google.com", "google.at", "www.google.at"].includes(host) && url.pathname.startsWith("/maps")) ||
+         ["maps.google.com", "maps.google.at"].includes(host))) return url.href;
+  } catch {}
+  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(value);
+}
+
 const emptyInfoData: any = {
   google_maps: "",
   visualization_3d: "",
@@ -729,7 +743,7 @@ export default function BaustelleDetailPage() {
 
       google_maps_url:
         field === "google_maps"
-          ? value
+          ? googleMapsLink(value)
           : "",
 
       visualization_url:
@@ -996,7 +1010,7 @@ export default function BaustelleDetailPage() {
       >
         <a
           href={
-            info.google_maps ||
+            googleMapsLink(info.google_maps || "") ||
             "#"
           }
           target={
