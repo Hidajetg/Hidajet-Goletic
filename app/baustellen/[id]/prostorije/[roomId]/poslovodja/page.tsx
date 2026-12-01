@@ -65,7 +65,7 @@ export default function PoslovodjaPage() {
   useEffect(() => {
     let cancelled = false;
     async function loadContext() {
-      if (!/^\\d+$/.test(siteId) || !/^\\d+$/.test(roomId)) return;
+      if (!/^\d+$/.test(siteId) || !/^\d+$/.test(roomId)) return;
       const [site, room, materials, offers] = await Promise.all([
         supabase.from("baustellen").select("id,naziv").eq("id", siteId).maybeSingle(),
         supabase.from("prostorije").select("id,baustelle_id,naziv").eq("id", roomId).eq("baustelle_id", siteId).maybeSingle(),
