@@ -12,31 +12,34 @@ export type ProductivityMeasurements = {
   ceramicFormat?: string | null;
   ceramicName?: string | null;
   workName?: string | null;
+  wallOrientation?: "left" | "right" | "front" | "entrance" | null;
   unit?: string | null;
 };
 export type QuestionKey =
   | "work_name" | "unit" | "floor_length" | "floor_width" | "wall_length"
   | "wall_height" | "area" | "linear_metres" | "duration"
-  | "ceramic_name" | "ceramic_format";
+  | "ceramic_name" | "ceramic_format" | "wall_orientation";
 
 export function productivityQuestions(
   kind: ProductivityKind,
   value: ProductivityMeasurements,
   isCeramicWork: boolean,
+  projectMeasuredInM2 = false,
 ): QuestionKey[] {
   const questions: QuestionKey[] = [];
   if (kind === "free") {
     if (!value.workName?.trim()) questions.push("work_name");
     if (!value.unit?.trim()) questions.push("unit");
-  } else if (kind === "linear") {
+  } else if (kind === "linear" && !projectMeasuredInM2) {
     if (!(value.linearM != null && value.linearM > 0)) questions.push("linear_metres");
-  } else if (kind === "floor") {
+  } else if (kind === "floor" || (kind === "linear" && projectMeasuredInM2)) {
     if (!(value.areaM2 != null && value.areaM2 > 0)) {
       if (!(value.lengthM != null && value.lengthM > 0)) questions.push("floor_length");
       if (!(value.widthM != null && value.widthM > 0)) questions.push("floor_width");
       if (questions.length === 0) questions.push("area");
     }
   } else if (kind === "wall") {
+    if (!value.wallOrientation) questions.push("wall_orientation");
     if (!(value.areaM2 != null && value.areaM2 > 0)) {
       if (!(value.lengthM != null && value.lengthM > 0)) questions.push("wall_length");
       if (!(value.heightM != null && value.heightM > 0)) questions.push("wall_height");
@@ -91,4 +94,11 @@ export function reconcileCeramicStock(
   const expectedClosing = openingStockCartons + movement.takenCartons! - movement.consumedCartons! - movement.returnedToCompanyCartons!;
   const difference = expectedClosing - movement.reservedOnSiteCartons!;
   return { status: Math.abs(difference) < 0.000001 ? "balanced" : "difference", expectedClosing, difference };
+}
+
+/** Calculated area is a suggestion, not a saved quantity; worker must confirm it. */
+export function proposedAreaM2(kind: "floor" | "wall", m: ProductivityMeasurements): number | null {
+  const widthOrHeight = kind === "floor" ? m.widthM : m.heightM;
+  if (m.lengthM == null || widthOrHeight == null || !Number.isFinite(m.lengthM) || !Number.isFinite(widthOrHeight) || m.lengthM <= 0 || widthOrHeight <= 0) return null;
+  return Math.round(m.lengthM * widthOrHeight * 10000) / 10000;
 }
