@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { supabase } from "../../../../../lib/supabase";
+import { mapExistingMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../lib/poslovodja/adapters";
+import { matchMaterial, matchOfferPosition, type CatalogItem, type OfferItem } from "../../../../../lib/poslovodja/catalog";
 
 type Stage = "productivity" | "material" | "photos" | "hours" | "review";
 const stages: Stage[] = ["productivity", "material", "photos", "hours", "review"];
@@ -40,12 +43,35 @@ export default function PoslovodjaPage() {
   const [answers, setAnswers] = useState<Record<Stage, string>>({ productivity: "", material: "", photos: "", hours: "", review: "" });
   const [listening, setListening] = useState(false);
   const [photoNames, setPhotoNames] = useState<string[]>([]);
+  const [context, setContext] = useState<{ site: string; room: string; materials: CatalogItem[]; positions: OfferItem[] } | null>(null);
+  const [contextError, setContextError] = useState("");
   const recognition = useRef<Recognition | null>(null);
   useEffect(() => {
     const saved = localStorage.getItem("lang") || "ba";
     setLang(labels[saved] ? saved : "ba");
     return () => recognition.current?.stop();
   }, []);
+  useEffect(() => {
+    let cancelled = false;
+    async function loadContext() {
+      if (!/^\\d+$/.test(siteId) || !/^\\d+$/.test(roomId)) return;
+      const [site, room, materials, offers] = await Promise.all([
+        supabase.from("baustellen").select("id,naziv").eq("id", siteId).maybeSingle(),
+        supabase.from("prostorije").select("id,baustelle_id,naziv").eq("id", roomId).eq("baustelle_id", siteId).maybeSingle(),
+        supabase.from("materials").select("id,naziv,jedinica,naziv_de,naziv_ba,naziv_en,naziv_uz,active").eq("active", true),
+        supabase.from("ai_offer_work_plans").select("id,baustelle_id,room_id,description_de,translated_names,unit,is_pauschal").eq("baustelle_id", siteId),
+      ]);
+      if (cancelled) return;
+      if (site.error || room.error || materials.error || offers.error || !site.data || !room.data) {
+        setContextError("Kontext konnte nicht geladen werden / Podaci nisu dostupni.");
+        return;
+      }
+      const relevant = (offers.data as ExistingOfferWorkPlan[]).filter(x => x.room_id === null || String(x.room_id) === roomId);
+      setContext({ site: site.data.naziv, room: room.data.naziv, materials: mapExistingMaterials(materials.data as ExistingMaterial[]), positions: mapExistingOfferWorkPlans(relevant) });
+    }
+    void loadContext();
+    return () => { cancelled = true; };
+  }, [siteId, roomId]);
   const index = stages.indexOf(stage);
   function listen() {
     const w = window as RecognitionWindow;
@@ -74,6 +100,8 @@ export default function PoslovodjaPage() {
         <h1 style={{ color: "#d97706", margin: 4 }}>Poslovođa</h1>
         <p style={{ color: "#777" }}>{t.test}</p>
       </header>
+      {context && <section style={{ padding: 12, marginBottom: 16, border: "1px solid #ddd", borderRadius: 8 }}><strong>{context.site} · {context.room}</strong><p style={{ fontSize: 13 }}>{context.positions.length} {lang === "de" ? "Angebotspositionen" : "pozicija iz ponude"} · {context.materials.length} {lang === "de" ? "Katalogartikel" : "artikala u katalogu"}</p>{stage === "productivity" && answers.productivity.trim() && (() => { const m = matchOfferPosition(answers.productivity, context.positions); return <p style={{ fontSize: 13 }}>{m.status === "matched" ? `✓ ${m.item.titleDe}` : m.status === "ambiguous" ? `? ${m.candidates.map(x => x.titleDe).join(" / ")}` : "Nije pronađena pouzdana pozicija / Keine sichere Position gefunden"}</p>; })()}{stage === "material" && answers.material.trim() && (() => { const m = matchMaterial(answers.material, context.materials); return <p style={{ fontSize: 13 }}>{m.status === "matched" ? `✓ ${m.item.name}` : m.status === "ambiguous" ? `? ${m.candidates.map(x => x.name).join(" / ")}` : "Materijal nije pouzdano prepoznat / Material nicht eindeutig erkannt"}</p>; })()}</section>}
+      {contextError && <p role="alert">{contextError}</p>}
       <nav aria-label="Koraci" style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 24 }}>
         {stages.map((s, i) => <button key={s} onClick={() => { recognition.current?.stop(); setListening(false); setStage(s); }} style={{ border: "1px solid #ccc", borderRadius: 16, padding: "8px 10px", background: s === stage ? "#fbbf24" : "#fff" }}>{i + 1}. {texts[i]}</button>)}
       </nav>
