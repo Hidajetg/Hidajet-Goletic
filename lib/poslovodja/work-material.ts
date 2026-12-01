@@ -33,12 +33,12 @@ export function suggestMaterialsForWork(workDescription: string, catalog: Catalo
     reason = "chases";
     promptBa = "Jesi li za šliceve potrošio Röfix 620, PU pjenu ili drugi materijal? Koliko? Ako nisi, reci 'nisam'.";
     promptDe = "Hast du für die Schlitze Röfix 620, PU-Schaum oder anderes Material verbraucht? Wie viel? Falls nichts, sag 'nichts'.";
-    materialTerms = ["rofix 620", "rofix", "pu", "pjena", "schaum"];
+    materialTerms = ["rofix 620", "schlitzmortel", "pu schaum", "pu pjena"];
   } else if (/\b(keramik\w*|plocic\w*|fliesen\w*|fliese\w*|platten\w*)\b/.test(work) && /\b(lijep\w*|ljep\w*|kleb\w*|verleg\w*|postavlj\w*)\b/.test(work)) {
     reason = "tile_adhesive";
     promptBa = "Koje si ljepilo koristio za keramiku i koliko si potrošio? Ako nisi trošio novo ljepilo, reci 'nisam'.";
     promptDe = "Welchen Fliesenkleber hast du verwendet und wie viel verbraucht? Falls keinen, sag 'keinen'.";
-    materialTerms = ["kleber", "ljepilo", "fliesenkleber"];
+    materialTerms = ["kleber", "ljepilo", "fliesenkleber", "mureflex", "profilflex", "schnellflex", "mfk 45", "mfk 51", "kpf 35", "kpf 31", "sfk 85"];
   }
   if (!reason) return null;
   const learned = learnedMaterialsForWork(workDescription, catalog, history);
