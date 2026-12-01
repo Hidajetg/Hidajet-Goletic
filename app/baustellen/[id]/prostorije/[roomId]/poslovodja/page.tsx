@@ -7,6 +7,7 @@ import { supabase } from "../../../../../lib/supabase";
 import { mapExistingMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../lib/poslovodja/adapters";
 import { matchOfferPosition, type CatalogItem, type OfferItem } from "../../../../../lib/poslovodja/catalog";
 import { extractCatalogMentions } from "../../../../../lib/poslovodja/material-extraction";
+import { checkCeramicMovement, ceramicMovementQuestions, productivityQuestions, type ProductivityKind, type ProductivityMeasurements, type CeramicMovement } from "../../../../../lib/poslovodja/productivity-questions";
 
 type Stage = "productivity" | "material" | "photos" | "hours" | "review";
 const stages: Stage[] = ["productivity", "material", "photos", "hours", "review"];
@@ -46,6 +47,10 @@ export default function PoslovodjaPage() {
   const [photoNames, setPhotoNames] = useState<string[]>([]);
   const [context, setContext] = useState<{ site: string; room: string; materials: CatalogItem[]; positions: OfferItem[] } | null>(null);
   const [contextError, setContextError] = useState("");
+  const [workKind, setWorkKind] = useState<ProductivityKind>("floor");
+  const [ceramicWork, setCeramicWork] = useState(false);
+  const [measurements, setMeasurements] = useState<ProductivityMeasurements>({});
+  const [movement, setMovement] = useState<CeramicMovement>({});
   const recognition = useRef<Recognition | null>(null);
   useEffect(() => {
     const saved = localStorage.getItem("lang") || "ba";
@@ -109,6 +114,8 @@ export default function PoslovodjaPage() {
       {stage !== "review" ? <>
         <h2>{texts[index]}</h2>
         <p>{questions[index]}</p>
+        {stage === "productivity" && <section style={{ padding: 14, marginBottom: 14, border: "1px solid #ddd", borderRadius: 10 }}><label>{lang === "de" ? "Art der Arbeit" : "Vrsta posla"} <select value={workKind} onChange={e => setWorkKind(e.target.value as ProductivityKind)}><option value="floor">Pod / Boden m²</option><option value="wall">Zid / Wand m²</option><option value="linear">Dužni metri / Laufmeter</option><option value="free">Slobodni unos / Freie Eingabe</option></select></label><p><label><input type="checkbox" checked={ceramicWork} onChange={e => setCeramicWork(e.target.checked)} /> {lang === "de" ? "Keramik / Fliesen" : "Keramika / pločice"}</label></p>{productivityQuestions(workKind, measurements, ceramicWork).map(key => <label key={key} style={{ display: "block", marginTop: 10 }}>{({work_name:"Naziv posla / Arbeitsbezeichnung",unit:"Jedinica / Einheit",floor_length:"Dužina poda (m) / Bodenlänge",floor_width:"Širina poda (m) / Bodenbreite",wall_length:"Dužina zida (m) / Wandlänge",wall_height:"Visina zida (m) / Wandhöhe",area:"Površina (m²) / Fläche",linear_metres:"Dužni metri / Laufmeter",duration:"Trajanje (min) / Dauer",ceramic_name:"Naziv keramike (upiši Ne znam ako nije poznat) / Fliesenname",ceramic_format:"Format keramike (npr. 60x120) / Fliesenformat"} as Record<string,string>)[key]}<input style={{ display: "block", width: "100%", padding: 9, boxSizing: "border-box" }} type={["floor_length","floor_width","wall_length","wall_height","area","linear_metres","duration"].includes(key) ? "number" : "text"} min="0" step="any" value={key === "floor_length" || key === "wall_length" ? measurements.lengthM ?? "" : key === "floor_width" ? measurements.widthM ?? "" : key === "wall_height" ? measurements.heightM ?? "" : key === "area" ? measurements.areaM2 ?? "" : key === "linear_metres" ? measurements.linearM ?? "" : key === "duration" ? measurements.durationMinutes ?? "" : key === "ceramic_name" ? measurements.ceramicName ?? "" : key === "ceramic_format" ? measurements.ceramicFormat ?? "" : ""} onChange={e => { const field = ({floor_length:"lengthM",wall_length:"lengthM",floor_width:"widthM",wall_height:"heightM",area:"areaM2",linear_metres:"linearM",duration:"durationMinutes",ceramic_name:"ceramicName",ceramic_format:"ceramicFormat"} as Record<string, keyof ProductivityMeasurements>)[key]; if(field) setMeasurements(old => ({...old,[field]:["ceramicName","ceramicFormat"].includes(field) ? e.target.value : e.target.value === "" ? null : Number(e.target.value)})); }} /></label>)}</section>}
+        {stage === "material" && <section style={{ padding: 14, marginBottom: 14, border: "1px solid #ddd", borderRadius: 10 }}><strong>{lang === "de" ? "Keramikbewegung (Kartons)" : "Kretanje keramike (kartoni)"}</strong>{(["takenCartons","consumedCartons","reservedOnSiteCartons","returnedToCompanyCartons"] as const).map(key => <label key={key} style={{ display: "block", marginTop: 10 }}>{({takenCartons:"Preuzeto / Übernommen",consumedCartons:"Potrošeno / Verbraucht",reservedOnSiteCartons:"Ostavljeno na gradilištu / Auf Baustelle",returnedToCompanyCartons:"Vraćeno u firmu / Zurückgegeben"} as const)[key]}<input type="number" min="0" step="any" value={movement[key] ?? ""} onChange={e => setMovement(old => ({...old,[key]:e.target.value === "" ? null : Number(e.target.value)}))} style={{ display: "block", width: "100%", padding: 9, boxSizing: "border-box" }} /></label>)}{ceramicMovementQuestions(movement).length > 0 && <p style={{ fontSize: 13 }}>⚠ {lang === "de" ? "Angaben fehlen" : "Nedostaju podaci"}</p>}{checkCeramicMovement(movement).includes("MOVEMENT_DIFFERENCE") && <p role="alert">⚠ {lang === "de" ? "Mengen stimmen nicht überein; vorhandener Bestand muss geprüft werden." : "Količine se ne podudaraju; potrebno je provjeriti postojeće zalihe."}</p>}</section>}
         <textarea aria-label={texts[index]} value={answers[stage]} onChange={e => setAnswers(a => ({ ...a, [stage]: e.target.value }))} rows={6} style={{ width: "100%", boxSizing: "border-box", padding: 12, fontSize: 18, borderRadius: 8 }} />
         <button type="button" onClick={listen} style={{ display: "block", marginTop: 12, padding: 14, width: "100%", borderRadius: 8, background: "#fbbf24", border: 0, fontSize: 18 }}>{listening ? `■ ${t.stop}` : `🎙 ${t.microphone}`}</button>
         <p style={{ color: "#666", fontSize: 13 }}>{t.unavailable}</p>
@@ -116,7 +123,7 @@ export default function PoslovodjaPage() {
       </> : <>
         <h2>{questions[4]}</h2>
         {stages.slice(0, 4).map((s, i) => <section key={s} style={{ padding: 12, marginBottom: 10, border: "1px solid #ddd", borderRadius: 8 }}><strong>{texts[i]}</strong><p style={{ whiteSpace: "pre-wrap" }}>{answers[s] || "—"}</p><button onClick={() => setStage(s)}>✎ {t.edit}</button></section>)}
-        <p style={{ color: "#b45309" }}>{t.preview}</p>
+        <section style={{ padding: 12, marginBottom: 10, border: "1px solid #ddd", borderRadius: 8 }}><strong>{lang === "de" ? "Leistung: Messwerte" : "Produktivnost: mjere"}</strong><p>{workKind} · {JSON.stringify(measurements)}</p><strong>{lang === "de" ? "Keramik: Kartons" : "Keramika: kartoni"}</strong><p>{JSON.stringify(movement)}</p>{checkCeramicMovement(movement).includes("MOVEMENT_DIFFERENCE") && <p role="alert">⚠ {lang === "de" ? "Mengen prüfen" : "Provjeri razliku u količinama"}</p>}</section><p style={{ color: "#b45309" }}>{t.preview}</p>
         <button disabled style={{ padding: 14, width: "100%" }}>{t.confirm}</button>
       </>}
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 24 }}>
