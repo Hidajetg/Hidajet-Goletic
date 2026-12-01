@@ -30,9 +30,9 @@ export function productivityQuestions(
   if (kind === "free") {
     if (!value.workName?.trim()) questions.push("work_name");
     if (!value.unit?.trim()) questions.push("unit");
-  } else if (kind === "linear" && !projectMeasuredInM2) {
+  } else if (kind === "linear") {
     if (!(value.linearM != null && value.linearM > 0)) questions.push("linear_metres");
-  } else if (kind === "floor" || (kind === "linear" && projectMeasuredInM2)) {
+  } else if (kind === "floor") {
     if (!(value.areaM2 != null && value.areaM2 > 0)) {
       if (!(value.lengthM != null && value.lengthM > 0)) questions.push("floor_length");
       if (!(value.widthM != null && value.widthM > 0)) questions.push("floor_width");
@@ -43,7 +43,7 @@ export function productivityQuestions(
     if (!(value.areaM2 != null && value.areaM2 > 0)) {
       if (!(value.lengthM != null && value.lengthM > 0)) questions.push("wall_length");
       if (!(value.heightM != null && value.heightM > 0)) questions.push("wall_height");
-      if (questions.length) questions.push("area");
+      // Length and height yield a proposed area; worker confirms separately.
     }
   }
   if (isCeramicWork) {
@@ -72,8 +72,7 @@ export function checkCeramicMovement(m: CeramicMovement): string[] {
   if (values.some(v => v != null && (!Number.isFinite(v) || v < 0))) issues.push("INVALID_QUANTITY");
   if (values.every(v => v != null && Number.isFinite(v) && v >= 0)) {
     const [taken, used, reserved, returned] = values as number[];
-    // Without an opening balance, this is a warning, not a stock ledger reconciliation.
-    if (taken !== used + reserved + returned) issues.push("MOVEMENT_DIFFERENCE");
+    // Stock balance is checked by reconcileCeramicStock with verified opening stock.
   }
   return issues;
 }
