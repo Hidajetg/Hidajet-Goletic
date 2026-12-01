@@ -16,7 +16,7 @@ export type DayDraft = {
   breaks: TimeInterval[];
 };
 export type DraftIssue = {
-  code: "INVALID_TIME" | "OVERLAPPING_SHIFTS" | "INVALID_DURATION" | "MISSING_BREAK" | "PRODUCTIVITY_MISMATCH";
+  code: "INVALID_TIME" | "OVERLAPPING_SHIFTS" | "OVERLAPPING_BREAKS" | "BREAK_OUTSIDE_SHIFT" | "INVALID_DURATION" | "MISSING_BREAK" | "PRODUCTIVITY_MISMATCH";
   message: string;
 };
 
@@ -53,6 +53,17 @@ export function validateDayDraft(draft: DayDraft): {
       }
     }
   }
+  for (let i = 0; i < validBreaks.length; i++) {
+    for (let j = i + 1; j < validBreaks.length; j++) {
+      if (overlap(validBreaks[i], validBreaks[j]) > 0) {
+        issues.push({ code: "OVERLAPPING_BREAKS", message: "Breaks overlap and must be corrected." });
+      }
+    }
+    const covered = validShifts.reduce((sum, sh) => sum + overlap(validBreaks[i], sh), 0);
+    if (covered !== validBreaks[i][1] - validBreaks[i][0]) {
+      issues.push({ code: "BREAK_OUTSIDE_SHIFT", message: "Break is not entirely within a work shift." });
+    }
+  }
   const gross = validShifts.reduce((sum, [a, b]) => sum + b - a, 0);
   // Count each break minute at most once, even if duplicate break intervals were entered.
   const breakMinutes = new Set<number>();
@@ -72,7 +83,7 @@ export function validateDayDraft(draft: DayDraft): {
   if (gross > 240 && breakMinutes.size < 30) {
     issues.push({ code: "MISSING_BREAK", message: "Internal rule requires a 30-minute break for work over four hours." });
   }
-  if (netWorkMinutes !== productivityMinutes) {
+  if (Number.isFinite(productivityMinutes) && netWorkMinutes !== productivityMinutes) {
     issues.push({ code: "PRODUCTIVITY_MISMATCH", message: `Productivity differs from net work by ${productivityMinutes - netWorkMinutes} minutes.` });
   }
   return { netWorkMinutes, productivityMinutes, issues };
