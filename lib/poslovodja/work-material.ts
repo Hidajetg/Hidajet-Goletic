@@ -23,18 +23,18 @@ export function suggestMaterialsForWork(workDescription: string, catalog: Catalo
     reason = "waterproofing";
     promptBa = "Jesi li za hidroizolaciju koristio uobičajene materijale ili nešto drugo? Koje proizvode i koliko si potrošio?";
     promptDe = "Hast du für die Abdichtung die üblichen Materialien oder andere verwendet? Welche Produkte und wie viel?";
-    materialTerms = ["abdichtung", "dicht", "hidroizol", "grundierung", "primer", "dichtband", "brtven", "manschette", "manzeta", "dp1k", "am100", "am 100"];
-  } else if (/\b(ytong|porenbeton|gasbeton)\b/.test(work) && /\b(zid|zida|zidanje|mauer|kleben|blok|block)\b/.test(work)) {
+    materialTerms = ["abdichtung", "dicht", "hidroizol", "grundierung", "primer", "dichtband", "brtven", "manschette", "manzeta", "pd 1k", "ae 100", "flussigfolie"];
+  } else if (/\b(ytong|porenbeton|gasbeton)\b/.test(work) && /\b(zid\w*|mauer\w*|kleb\w*|blok\w*|block\w*)\b/.test(work)) {
     reason = "ytong";
     promptBa = "Jesi li danas trošio Ytong blokove ili ljepilo za Ytong? Ako jesi, koliko i u kojoj jedinici?";
     promptDe = "Hast du heute Ytong-Steine oder Ytong-Kleber verbraucht? Wenn ja, wie viel und in welcher Einheit?";
     materialTerms = ["ytong", "porenbeton", "gasbeton"];
-  } else if (/\b(slic|slicev|schlitz|schlitze|schlitzen|stemmen)\b/.test(work)) {
+  } else if (/\b(slic\w*|schlitz\w*|stemm\w*)\b/.test(work)) {
     reason = "chases";
     promptBa = "Jesi li za šliceve potrošio Röfix 620, PU pjenu ili drugi materijal? Koliko? Ako nisi, reci 'nisam'.";
     promptDe = "Hast du für die Schlitze Röfix 620, PU-Schaum oder anderes Material verbraucht? Wie viel? Falls nichts, sag 'nichts'.";
     materialTerms = ["rofix 620", "rofix", "pu", "pjena", "schaum"];
-  } else if (/\b(keramik|plocic|fliesen|fliese|platten)\b/.test(work) && /\b(lijep|ljep|klebe|kleben|verlegen|postavlj)\b/.test(work)) {
+  } else if (/\b(keramik\w*|plocic\w*|fliesen\w*|fliese\w*|platten\w*)\b/.test(work) && /\b(lijep\w*|ljep\w*|kleb\w*|verleg\w*|postavlj\w*)\b/.test(work)) {
     reason = "tile_adhesive";
     promptBa = "Koje si ljepilo koristio za keramiku i koliko si potrošio? Ako nisi trošio novo ljepilo, reci 'nisam'.";
     promptDe = "Welchen Fliesenkleber hast du verwendet und wie viel verbraucht? Falls keinen, sag 'keinen'.";
