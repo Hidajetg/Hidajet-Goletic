@@ -127,6 +127,21 @@ export default function PoslovodjaPage() {
     rec.onresult = (event) => {
       const transcript = Array.from(event.results).map(r => r[0]?.transcript || "").join(" ");
       setAnswers(previous => ({ ...previous, [stage]: [previous[stage], transcript].filter(Boolean).join(" ").trim() }));
+      // On the material stage, recognize the answer to the current catalog question.
+      // Never save a quantity without the worker's explicit review.
+      if (stage === "material" && materialQuestions.length > 0) {
+        const answer = parseMaterialVoiceAnswer(transcript);
+        if (answer.kind === "skip") {
+          setSkippedMaterialIds(previous => [...previous, String(materialQuestions[0].materialId)]);
+          setMaterialQuantity("");
+          setMaterialAnswerMessage(lang === "de" ? "Nicht verwendet; nächster Vorschlag." : "Nije korišteno; sljedeći prijedlog.");
+        } else if (answer.kind === "quantity") {
+          setMaterialQuantity(String(answer.quantity));
+          setMaterialAnswerMessage(lang === "de" ? "Menge erkannt; bitte Material und Einheit prüfen und bestätigen." : "Količina prepoznata; provjeri materijal i jedinicu pa potvrdi.");
+        } else {
+          setMaterialAnswerMessage(lang === "de" ? "Antwort unklar; bitte Menge und Einheit angeben." : "Odgovor nije jasan; navedi količinu i jedinicu.");
+        }
+      }
       setListening(false);
     };
     rec.onerror = () => setListening(false);
