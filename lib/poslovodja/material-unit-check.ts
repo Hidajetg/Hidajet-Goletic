@@ -1,4 +1,9 @@
-import { normalizeTerm } from "./catalog";
+/** Normalize physical units without losing superscript square metre notation. */
+function normalizeUnit(value: string): string {
+  return value.trim().toLocaleLowerCase().replace(/²/g, "2").replace(/\u00b3/g, "3")
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
 
 const equivalents: Record<string, string> = {
   kg: "kg", kilogram: "kg", kilograma: "kg", kilogramm: "kg",
@@ -16,7 +21,7 @@ export type MaterialUnitCheck = "match" | "missing" | "mismatch" | "unknown_cata
 export function checkMaterialUnit(spokenUnit: string | null, catalogUnit: string | null): MaterialUnitCheck {
   if (!catalogUnit?.trim()) return "unknown_catalog_unit";
   if (!spokenUnit?.trim()) return "missing";
-  const spoken = equivalents[normalizeTerm(spokenUnit)] ?? normalizeTerm(spokenUnit);
-  const catalog = equivalents[normalizeTerm(catalogUnit)] ?? normalizeTerm(catalogUnit);
+  const spoken = equivalents[normalizeUnit(spokenUnit)] ?? normalizeUnit(spokenUnit);
+  const catalog = equivalents[normalizeUnit(catalogUnit)] ?? normalizeUnit(catalogUnit);
   return spoken === catalog ? "match" : "mismatch";
 }
