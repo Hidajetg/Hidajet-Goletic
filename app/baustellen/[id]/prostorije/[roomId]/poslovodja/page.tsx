@@ -39,6 +39,7 @@ export default function PoslovodjaPage() {
   const [stage, setStage] = useState<Stage>("productivity");
   const [answers, setAnswers] = useState<Record<Stage, string>>({ productivity: "", material: "", photos: "", hours: "", review: "" });
   const [listening, setListening] = useState(false);
+  const [photoNames, setPhotoNames] = useState<string[]>([]);
   const recognition = useRef<Recognition | null>(null);
   useEffect(() => {
     const saved = localStorage.getItem("lang") || "ba";
@@ -82,6 +83,7 @@ export default function PoslovodjaPage() {
         <textarea aria-label={texts[index]} value={answers[stage]} onChange={e => setAnswers(a => ({ ...a, [stage]: e.target.value }))} rows={6} style={{ width: "100%", boxSizing: "border-box", padding: 12, fontSize: 18, borderRadius: 8 }} />
         <button type="button" onClick={listen} style={{ display: "block", marginTop: 12, padding: 14, width: "100%", borderRadius: 8, background: "#fbbf24", border: 0, fontSize: 18 }}>{listening ? `■ ${t.stop}` : `🎙 ${t.microphone}`}</button>
         <p style={{ color: "#666", fontSize: 13 }}>{t.unavailable}</p>
+        {stage === "photos" && <div style={{ marginTop: 16 }}><input aria-label={texts[2]} type="file" accept="image/*" multiple onChange={e => setPhotoNames(Array.from(e.target.files || []).map(f => f.name))} /><p>{photoNames.join(", ")}</p><small>{lang === "de" ? "Dateien werden noch nicht hochgeladen." : lang === "en" ? "Files are not uploaded in this preview." : lang === "cz" ? "Soubory se v náhledu nenahrávají." : lang === "uz" ? "Bu sinovda fayllar yuklanmaydi." : "Fotografije se u ovoj probnoj verziji ne učitavaju na server."}</small></div>}
       </> : <>
         <h2>{questions[4]}</h2>
         {stages.slice(0, 4).map((s, i) => <section key={s} style={{ padding: 12, marginBottom: 10, border: "1px solid #ddd", borderRadius: 8 }}><strong>{texts[i]}</strong><p style={{ whiteSpace: "pre-wrap" }}>{answers[s] || "—"}</p><button onClick={() => setStage(s)}>✎ {t.edit}</button></section>)}
