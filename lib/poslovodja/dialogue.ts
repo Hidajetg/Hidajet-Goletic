@@ -1,4 +1,4 @@
-import { productivityQuestions, ceramicMovementQuestions, type ProductivityKind, type ProductivityMeasurements, type CeramicMovement, type QuestionKey, type MovementKey } from "./productivity-questions";
+import { productivityQuestions, type ProductivityKind, type ProductivityMeasurements, type CeramicMovement, type QuestionKey } from "./productivity-questions";
 
 export type DialogueQuestion = { field: QuestionKey | MovementKey; category: "productivity" | "material"; prompt: string };
 type Locale = "ba" | "de" | "uz" | "en" | "cz";
@@ -17,25 +17,12 @@ const productivity: Record<QuestionKey, Record<Locale, string>> = {
   ceramic_name: {ba:"Koji je naziv keramike? Ako ne znaš, reci 'ne znam'.",de:"Wie heißt die Fliese? Wenn du es nicht weißt, sag 'weiß ich nicht'.",uz:"Plitka nomi nima? Bilmasangiz, 'bilmayman' deng.",en:"What is the tile name? If unknown, say 'I don't know'.",cz:"Jak se dlaždice jmenuje? Pokud nevíte, řekněte 'nevím'."},
   ceramic_format: {ba:"Koji je format keramike, na primjer 60 puta 120 centimetara?",de:"Welches Fliesenformat, zum Beispiel 60 mal 120 Zentimeter?",uz:"Plitka o'lchami qanday, masalan 60 ga 120?",en:"What is the tile format, for example 60 by 120 centimetres?",cz:"Jaký je formát dlaždic, například 60 krát 120 centimetrů?"}
 };
-const material: Record<MovementKey, Record<Locale, string>> = {
-  takenCartons:{ba:"Koliko kartona keramike si preuzeo?",de:"Wie viele Kartons Fliesen hast du übernommen?",uz:"Necha quti plitka oldingiz?",en:"How many cartons of tiles did you take?",cz:"Kolik kartonů dlaždic jste převzal?"},
-  consumedCartons:{ba:"Koliko kartona si potrošio?",de:"Wie viele Kartons hast du verbraucht?",uz:"Necha quti ishlatdingiz?",en:"How many cartons did you use?",cz:"Kolik kartonů jste spotřeboval?"},
-  reservedOnSiteCartons:{ba:"Koliko kartona je ostalo na gradilištu?",de:"Wie viele Kartons sind auf der Baustelle geblieben?",uz:"Qurilishda necha quti qoldi?",en:"How many cartons remain on site?",cz:"Kolik kartonů zůstalo na stavbě?"},
-  returnedToCompanyCartons:{ba:"Koliko kartona si vratio u firmu?",de:"Wie viele Kartons hast du in die Firma zurückgebracht?",uz:"Firmaga necha quti qaytardingiz?",en:"How many cartons did you return to the company?",cz:"Kolik kartonů jste vrátil do firmy?"}
-};
 export function nextDialogueQuestion(input: { language: string; kind: ProductivityKind; measurements: ProductivityMeasurements; ceramicWork: boolean; movement: CeramicMovement }): DialogueQuestion | null {
   const language: Locale = input.language in {ba:1,de:1,uz:1,en:1,cz:1} ? input.language as Locale : "ba";
   const missingWork = productivityQuestions(input.kind, input.measurements, input.ceramicWork);
   if (missingWork.length) {
     const field = missingWork[0];
     return { field, category:"productivity", prompt:productivity[field][language] };
-  }
-  if (false && input.ceramicWork) {
-    const missingMaterial = ceramicMovementQuestions(input.movement);
-    if (missingMaterial.length) {
-      const field = missingMaterial[0];
-      return { field, category:"material", prompt:material[field][language] };
-    }
   }
   return null;
 }
