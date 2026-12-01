@@ -850,7 +850,7 @@ export default function PregledSatiPage() {
           tip_unosa: "RAD",
           pocetak: entryStart,
           kraj: entryEnd,
-          pauza: pauseMinutes,
+          pauza: pauseMinutes / 60,
           ukupno_sati: totalHours,
           sati: totalHours,
           prekovremeni: Math.max(0, totalHours - SATI_PO_DANU),
@@ -1045,85 +1045,48 @@ export default function PregledSatiPage() {
   }
 
   function buildPdfRows() {
-    const grouped: { [key: string]: any } = {};
-
+    const grouped: Record<string, any[]> = {};
     for (const u of unosi) {
-      const key = `${u.datum}__${u.radnik || ""}`;
-      const isVacation = isGodisnjiTip(u.tip_unosa);
-      const startMinutes = isVacation ? null : parseTimeToMinutes(u.pocetak);
-      const endMinutes = isVacation ? null : parseTimeToMinutes(u.kraj);
-      const pause = isVacation ? 0 : Number(u.pauza || 0);
-      const hours = isVacation
-        ? SATI_GODISNJEG_PO_DANU
-        : Number(u.ukupno_sati || u.sati || 0);
-      const location = isVacation ? "-" : getLocationText(u);
-
-      if (!grouped[key]) {
-        grouped[key] = {
-          datum: u.datum,
-          radnik: u.radnik || "",
-          startMinutes,
-          endMinutes,
-          pause,
-          hours,
-          locations: location && location !== "-" ? [location] : [],
-          hasVacation: isVacation,
-        };
-        continue;
-      }
-
-      // Ako za isti dan postoji godišnji, on vrijedi tačno 8 h.
-      // Dupli GODISNJI/GODIŠNJI zapisi se ne zbrajaju.
-      if (isVacation) {
-        grouped[key].startMinutes = null;
-        grouped[key].endMinutes = null;
-        grouped[key].pause = 0;
-        grouped[key].hours = SATI_GODISNJEG_PO_DANU;
-        grouped[key].locations = [];
-        grouped[key].hasVacation = true;
-        continue;
-      }
-
-      // Ako je godišnji već pronađen za taj dan, ne dodaj druge zapise na njega.
-      if (grouped[key].hasVacation) {
-        continue;
-      }
-
-      if (
-        startMinutes !== null &&
-        (grouped[key].startMinutes === null ||
-          startMinutes < grouped[key].startMinutes)
-      ) {
-        grouped[key].startMinutes = startMinutes;
-      }
-
-      if (
-        endMinutes !== null &&
-        (grouped[key].endMinutes === null ||
-          endMinutes > grouped[key].endMinutes)
-      ) {
-        grouped[key].endMinutes = endMinutes;
-      }
-
-      grouped[key].pause = Math.max(Number(grouped[key].pause || 0), pause);
-      grouped[key].hours += hours;
-
-      if (
-        location &&
-        location !== "-" &&
-        !grouped[key].locations.includes(location)
-      ) {
-        grouped[key].locations.push(location);
-      }
+      const name = String(u.radnik || "").trim();
+      const workerKey = name.toLowerCase() === "ramiz" ? "ramiz suvankulov" : name.toLowerCase();
+      const key = u.datum + "__" + workerKey;
+      (grouped[key] ||= []).push(u);
     }
-
-    return Object.values(grouped).sort((a: any, b: any) => {
-      if (a.datum !== b.datum) {
-        return String(a.datum).localeCompare(String(b.datum));
+    return Object.values(grouped).map((items) => {
+      const first = items[0];
+      const radnik = String(first.radnik || "").toLowerCase() === "ramiz" ? "Ramiz Suvankulov" : first.radnik;
+      const locations = Array.from(new Set(items.map(getLocationText).filter(x => x !== "-")));
+      const vacation = items.some(u => isGodisnjiTip(u.tip_unosa));
+      if (vacation) return { datum:first.datum, radnik, startMinutes:null, endMinutes:null, pause:0, hours:SATI_GODISNJEG_PO_DANU, locations:[], conflict:items.some(u => !isGodisnjiTip(u.tip_unosa)), intervals:[] as {start:number;end:number}[] };
+      const work = items.filter(u => !u.tip_unosa || u.tip_unosa === "RAD");
+      const intervals: {start:number;end:number;pause:number}[] = [];
+      let conflict = false;
+      for (const u of work) {
+        const start = parseTimeToMinutes(u.pocetak), end = parseTimeToMinutes(u.kraj);
+        if (start === null || end === null || end <= start) { conflict = true; continue; }
+        const raw = Number(u.pauza || 0);
+        const pause = raw > 8 ? raw : raw * 60;
+        if (!Number.isFinite(pause) || pause < 0 || pause >= end-start) { conflict = true; continue; }
+        intervals.push({start,end,pause});
       }
-
-      return String(a.radnik).localeCompare(String(b.radnik));
-    });
+      intervals.sort((a,b)=>a.start-b.start || b.end-a.end);
+      const merged: {start:number;end:number;pause:number}[] = [];
+      for (const i of intervals) {
+        const last = merged[merged.length-1];
+        if (last && i.start < last.end) {
+          conflict = true;
+          last.end = Math.max(last.end,i.end);
+          last.pause = Math.max(last.pause,i.pause);
+        } else merged.push({...i});
+      }
+      const pauseMinutes = merged.reduce((sum,i)=>sum+i.pause,0);
+      const netMinutes = merged.reduce((sum,i)=>sum+i.end-i.start-i.pause,0);
+      const absences = items.filter(u=>u.tip_unosa && u.tip_unosa !== "RAD");
+      if (absences.length && work.length) conflict = true;
+      const absenceHours = absences.length && !work.length ? Number(absences[0].ukupno_sati || absences[0].sati || 0) : 0;
+      if (absences.length>1 || (netMinutes>360 && pauseMinutes<30)) conflict = true;
+      return { datum:first.datum,radnik,startMinutes:merged[0]?.start ?? null,endMinutes:merged[merged.length-1]?.end ?? null,pause:pauseMinutes/60,hours:Math.round(netMinutes/60*100)/100+absenceHours,locations,conflict,intervals:merged };
+    }).sort((a,b)=>String(a.datum).localeCompare(String(b.datum)) || String(a.radnik).localeCompare(String(b.radnik)));
   }
 
   function downloadPDF() {
@@ -1152,10 +1115,10 @@ export default function PregledSatiPage() {
             <td>${safeText(formatDate(u.datum))}</td>
             <td>${safeText(getGermanWeekday(u.datum))}</td>
             <td>${safeText(u.radnik || "")}</td>
-            <td>${safeText(minutesToTime(u.startMinutes))}</td>
+            <td>${safeText(u.intervals.length > 1 ? u.intervals.map((i:any)=>minutesToTime(i.start)).join(" / ") : minutesToTime(u.startMinutes))}</td>
             <td>${safeText(String(u.pause ?? "0"))}</td>
-            <td>${safeText(minutesToTime(u.endMinutes))}</td>
-            <td class="hours-cell">${Number(u.hours || 0).toFixed(1)} h</td>
+            <td>${safeText(u.intervals.length > 1 ? u.intervals.map((i:any)=>minutesToTime(i.end)).join(" / ") : minutesToTime(u.endMinutes))}</td>
+            <td class="hours-cell">${Number(u.hours || 0).toFixed(2)} h${u.conflict ? " *" : ""}</td>
             <td>${safeText(locationText)}</td>
           </tr>
         `;
@@ -1593,6 +1556,7 @@ export default function PregledSatiPage() {
                 </tbody>
               </table>
 
+              ${pdfRows.some(u=>u.conflict) ? `<p style="color:#b91c1c;font-size:10px">* Vorläufiger Wert: Zeitüberschneidungen, fehlende Pausen oder widersprüchliche Einträge prüfen. Keine endgültige Lohnabrechnung.</p>` : ""}
               <div class="footer">
                 <div>
                   <strong>NOCKER & BERNARDI GmbH</strong><br />
@@ -1663,17 +1627,8 @@ export default function PregledSatiPage() {
       .map((item) => `${item.radnik || ""}__${item.datum}`)
   );
 
-  const regularniSati = unosi
-    .filter((item) => !isGodisnjiTip(item.tip_unosa))
-    .reduce(
-      (sum, item) => sum + Number(item.ukupno_sati || item.sati || 0),
-      0
-    );
-
-  // Svaki jedinstveni dan godišnjeg vrijedi tačno 8 h,
-  // bez obzira na stare vrijednosti ili duple zapise u bazi.
-  const ukupnoSati =
-    regularniSati + godisnjiKljuceviUMjesecu.size * SATI_GODISNJEG_PO_DANU;
+  const dailyRows = buildPdfRows();
+  const ukupnoSati = dailyRows.reduce((sum, item) => sum + item.hours, 0);
 
   const bolovanjeDani = unosi.filter(
     (item) => item.tip_unosa === "BOLOVANJE"
@@ -1988,6 +1943,7 @@ export default function PregledSatiPage() {
       </div>
 
       <div style={listBoxStyle}>
+        {dailyRows.some(u=>u.conflict) && <p style={{color:"#f87171"}}>{({de:"Vorläufige Stunden: widersprüchliche Einträge prüfen.",ba:"Privremeni zbir: provjeri sporne unose.",uz:"Dastlabki soatlar: ziddiyatli yozuvlarni tekshiring.",cz:"Předběžné hodiny: zkontrolujte rozporné záznamy.",en:"Provisional hours: review conflicting entries."} as Record<string,string>)[lang]}</p>}
         <div style={listHeaderStyle}>
           <h2>{t.entries}</h2>
 
