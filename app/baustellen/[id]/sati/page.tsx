@@ -12,6 +12,11 @@ import {
 
 const translations: Record<AppLanguage, Record<string, string>> = {
   de: {
+    overlapError: "Die Arbeitszeit überschneidet sich mit einem bestehenden Eintrag. Bitte korrigiere Beginn oder Ende.",
+    breakRequired: "Bitte trage für diesen Arbeitstag insgesamt mindestens 30 Minuten Pause ein.",
+    invalidTime: "Das Ende muss nach dem Beginn liegen.",
+    invalidBreak: "Bitte überprüfe die Pausendauer.",
+    missingFields: "Bitte wähle Mitarbeiter, Datum, Beginn und Ende aus.",
     back: "← Zurück",
     title: "Arbeitsstunden",
     totalRoom: "Gesamtstunden in diesem Raum",
@@ -46,6 +51,11 @@ const translations: Record<AppLanguage, Record<string, string>> = {
     language: "Sprache",
   },
   ba: {
+    overlapError: "Radno vrijeme se preklapa s postojećim unosom. Ispravi početak ili kraj.",
+    breakRequired: "Unesi ukupno najmanje 30 minuta pauze za ovaj radni dan.",
+    invalidTime: "Kraj rada mora biti nakon početka.",
+    invalidBreak: "Provjeri trajanje pauze.",
+    missingFields: "Odaberi radnika, datum, početak i kraj rada.",
     back: "← Nazad",
     title: "Radni sati",
     totalRoom: "Ukupno sati u ovoj prostoriji",
@@ -80,6 +90,11 @@ const translations: Record<AppLanguage, Record<string, string>> = {
     language: "Jezik",
   },
   uz: {
+    overlapError: "Ish vaqti avvalgi yozuv bilan ustma-ust tushmoqda. Boshlanish yoki tugash vaqtini tuzating.",
+    breakRequired: "Ushbu ish kuni uchun jami kamida 30 daqiqa tanaffus kiriting.",
+    invalidTime: "Tugash vaqti boshlanish vaqtidan keyin bo‘lishi kerak.",
+    invalidBreak: "Tanaffus davomiyligini tekshiring.",
+    missingFields: "Ishchi, sana, boshlanish va tugash vaqtini tanlang.",
     back: "← Orqaga",
     title: "Ish soatlari",
     totalRoom: "Bu xonadagi jami soatlar",
@@ -114,6 +129,11 @@ const translations: Record<AppLanguage, Record<string, string>> = {
     language: "Til",
   },
   cz: {
+    overlapError: "Pracovní doba se překrývá s existujícím záznamem. Upravte začátek nebo konec.",
+    breakRequired: "Pro tento pracovní den zadejte celkem alespoň 30 minut přestávky.",
+    invalidTime: "Konec musí být po začátku.",
+    invalidBreak: "Zkontrolujte délku přestávky.",
+    missingFields: "Vyberte pracovníka, datum, začátek a konec.",
     back: "← Zpět",
     title: "Pracovní hodiny",
     totalRoom: "Celkem hodin v této místnosti",
@@ -148,6 +168,11 @@ const translations: Record<AppLanguage, Record<string, string>> = {
     language: "Jazyk",
   },
   en: {
+    overlapError: "Working hours overlap with an existing entry. Correct the start or end time.",
+    breakRequired: "Enter at least 30 minutes of breaks in total for this workday.",
+    invalidTime: "The end time must be after the start time.",
+    invalidBreak: "Check the break duration.",
+    missingFields: "Select a worker, date, start and end time.",
     back: "← Back",
     title: "Working hours",
     totalRoom: "Total hours in this room",
@@ -330,17 +355,33 @@ export default function SatiPage() {
     const { data, error } = await query;
 
     if (error) {
-      alert(t.loadError + ": " + error.message);
+      alert(t.loadError);
       return;
     }
 
     setSati(data || []);
   }
 
+  function localizedHoursError(message: string, fallback: string) {
+    if (message.includes("WORK_TIME_OVERLAP")) return t.overlapError;
+    if (message.includes("WORK_BREAK_REQUIRED")) return t.breakRequired;
+    if (message.includes("Ende muss nach Beginn")) return t.invalidTime;
+    if (message.includes("Ungültige Pause")) return t.invalidBreak;
+    if (message.includes("Mitarbeiter, Datum, Beginn und Ende erforderlich")) return t.missingFields;
+    return fallback;
+  }
+
   async function saveHours() {
     if (!radnik) {
       alert(t.selectWorker);
       return;
+    }
+
+    if (tipUnosa === "RAD") {
+      const duration = timeToNumber(kraj) - timeToNumber(pocetak);
+      if (!datum || !pocetak || !kraj) { alert(t.missingFields); return; }
+      if (!Number.isFinite(duration) || duration <= 0) { alert(t.invalidTime); return; }
+      if (!Number.isFinite(Number(pauza)) || Number(pauza) < 0 || Number(pauza) >= duration) { alert(t.invalidBreak); return; }
     }
 
     const ukupno = calcHours();
@@ -356,7 +397,7 @@ export default function SatiPage() {
         .limit(1);
 
       if (vacationCheckError) {
-        alert(t.saveError + ": " + vacationCheckError.message);
+        alert(localizedHoursError(vacationCheckError.message, t.saveError));
         return;
       }
 
@@ -383,7 +424,7 @@ export default function SatiPage() {
     ]);
 
     if (error) {
-      alert(t.saveError + ": " + error.message);
+      alert(localizedHoursError(error.message, t.saveError));
       return;
     }
 
@@ -403,7 +444,7 @@ export default function SatiPage() {
       .eq("id", id);
 
     if (error) {
-      alert(t.deleteError + ": " + error.message);
+      alert(t.deleteError);
       return;
     }
 
