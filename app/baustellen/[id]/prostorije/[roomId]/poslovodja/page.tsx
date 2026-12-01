@@ -23,7 +23,14 @@ const prompts: Record<string, string[]> = {
 type RecognitionResult = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
 type Recognition = { lang: string; onresult: ((event: RecognitionResult) => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void };
 type RecognitionWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-const speechLang: Record<string, string> = { ba: "bs-BA", de: "de-DE", uz: "uz-UZ", en: "en-US", cz: "cs-CZ" };
+const speechLang: Record<string, string> = { ba: "bs-BA", de: "de-AT", uz: "uz-UZ", en: "en-GB", cz: "cs-CZ" };
+const ui: Record<string, { back: string; test: string; microphone: string; stop: string; next: string; edit: string; unavailable: string; preview: string; confirm: string }> = {
+  ba: { back: "Nazad", test: "Testna verzija – ništa se ne sprema", microphone: "Mikrofon", stop: "Zaustavi", next: "Dalje", edit: "Ispravi", unavailable: "Ako mikrofon nije podržan, upiši odgovor.", preview: "Ovo je probni prikaz. Službeni njemački zapis i spremanje još nisu omogućeni.", confirm: "Potvrda još nije dostupna" },
+  de: { back: "Zurück", test: "Testversion – nichts wird gespeichert", microphone: "Mikrofon", stop: "Stoppen", next: "Weiter", edit: "Bearbeiten", unavailable: "Falls das Mikrofon nicht unterstützt wird, Antwort eintippen.", preview: "Nur Vorschau. Deutscher amtlicher Eintrag und Speicherung sind noch nicht verfügbar.", confirm: "Bestätigung noch nicht verfügbar" },
+  uz: { back: "Orqaga", test: "Sinov versiyasi – ma’lumot saqlanmaydi", microphone: "Mikrofon", stop: "To‘xtatish", next: "Keyingi", edit: "Tuzatish", unavailable: "Mikrofon ishlamasa, javobni yozing.", preview: "Bu sinov ko‘rinishi. Rasmiy nemischa yozuv va saqlash hali mavjud emas.", confirm: "Tasdiqlash hozircha mavjud emas" },
+  en: { back: "Back", test: "Test version – nothing is saved", microphone: "Microphone", stop: "Stop", next: "Next", edit: "Edit", unavailable: "If the microphone is unavailable, type your answer.", preview: "Preview only. The official German record and saving are not yet available.", confirm: "Confirmation not yet available" },
+  cz: { back: "Zpět", test: "Testovací verze – nic se neukládá", microphone: "Mikrofon", stop: "Zastavit", next: "Další", edit: "Upravit", unavailable: "Pokud mikrofon nefunguje, napište odpověď.", preview: "Pouze náhled. Oficiální německý záznam a ukládání zatím nejsou dostupné.", confirm: "Potvrzení zatím není dostupné" },
+};
 export default function PoslovodjaPage() {
   const params = useParams();
   const siteId = String(params.id);
@@ -57,13 +64,14 @@ export default function PoslovodjaPage() {
   }
   const texts = labels[lang] || labels.ba;
   const questions = prompts[lang] || prompts.ba;
+  const t = ui[lang] || ui.ba;
   return (
     <main style={{ maxWidth: 660, margin: "0 auto", padding: 20, fontFamily: "Arial, sans-serif" }}>
-      <Link href={`/baustellen/${siteId}/prostorije/${roomId}`}>← {lang === "de" ? "Zurück" : "Nazad"}</Link>
+      <Link href={`/baustellen/${siteId}/prostorije/${roomId}`}>← {t.back}</Link>
       <header style={{ textAlign: "center", margin: "24px 0" }}>
         <div aria-hidden="true" style={{ fontSize: 52 }}>👷</div>
-        <h1 style={{ color: "#d97706", margin: 4 }}>{lang === "de" ? "Vorarbeiter" : "Poslovođa"}</h1>
-        <p style={{ color: "#777" }}>{lang === "de" ? "Testversion – keine Speicherung" : "Testna verzija – bez spremanja podataka"}</p>
+        <h1 style={{ color: "#d97706", margin: 4 }}>Poslovođa</h1>
+        <p style={{ color: "#777" }}>{t.test}</p>
       </header>
       <nav aria-label="Koraci" style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 24 }}>
         {stages.map((s, i) => <button key={s} onClick={() => { recognition.current?.stop(); setListening(false); setStage(s); }} style={{ border: "1px solid #ccc", borderRadius: 16, padding: "8px 10px", background: s === stage ? "#fbbf24" : "#fff" }}>{i + 1}. {texts[i]}</button>)}
@@ -72,17 +80,17 @@ export default function PoslovodjaPage() {
         <h2>{texts[index]}</h2>
         <p>{questions[index]}</p>
         <textarea aria-label={texts[index]} value={answers[stage]} onChange={e => setAnswers(a => ({ ...a, [stage]: e.target.value }))} rows={6} style={{ width: "100%", boxSizing: "border-box", padding: 12, fontSize: 18, borderRadius: 8 }} />
-        <button type="button" onClick={listen} style={{ display: "block", marginTop: 12, padding: 14, width: "100%", borderRadius: 8, background: "#fbbf24", border: 0, fontSize: 18 }}>{listening ? "■ Stop" : "🎙 Mikrofon"}</button>
-        <p style={{ color: "#666", fontSize: 13 }}>Mikrofon radi samo ako ga podržava preglednik. Tekst se može i ručno ispraviti.</p>
+        <button type="button" onClick={listen} style={{ display: "block", marginTop: 12, padding: 14, width: "100%", borderRadius: 8, background: "#fbbf24", border: 0, fontSize: 18 }}>{listening ? `■ ${t.stop}` : `🎙 ${t.microphone}`}</button>
+        <p style={{ color: "#666", fontSize: 13 }}>{t.unavailable}</p>
       </> : <>
         <h2>{questions[4]}</h2>
-        {stages.slice(0, 4).map((s, i) => <section key={s} style={{ padding: 12, marginBottom: 10, border: "1px solid #ddd", borderRadius: 8 }}><strong>{texts[i]}</strong><p style={{ whiteSpace: "pre-wrap" }}>{answers[s] || "—"}</p><button onClick={() => setStage(s)}>✎</button></section>)}
-        <p style={{ color: "#b45309" }}>Njemački službeni zapis i spremanje bit će omogućeni tek nakon povezivanja s provjerenim AI servisom i potvrdom radnika. Ovaj prikaz ništa ne sprema.</p>
-        <button disabled style={{ padding: 14, width: "100%" }}>Potvrdi – uskoro</button>
+        {stages.slice(0, 4).map((s, i) => <section key={s} style={{ padding: 12, marginBottom: 10, border: "1px solid #ddd", borderRadius: 8 }}><strong>{texts[i]}</strong><p style={{ whiteSpace: "pre-wrap" }}>{answers[s] || "—"}</p><button onClick={() => setStage(s)}>✎ {t.edit}</button></section>)}
+        <p style={{ color: "#b45309" }}>{t.preview}</p>
+        <button disabled style={{ padding: 14, width: "100%" }}>{t.confirm}</button>
       </>}
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 24 }}>
         <button disabled={index === 0} onClick={() => setStage(stages[index - 1])}>←</button>
-        <button disabled={index === 4} onClick={() => setStage(stages[index + 1])}>{index === 3 ? texts[4] : "Dalje"} →</button>
+        <button disabled={index === 4} onClick={() => setStage(stages[index + 1])}>{index === 3 ? texts[4] : t.next} →</button>
       </div>
     </main>
   );
