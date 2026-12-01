@@ -1,4 +1,5 @@
 import { normalizeTerm, type CatalogItem } from "./catalog";
+import { learnedMaterialsForWork, type ConfirmedMaterialUse } from "./work-material-learning";
 
 export type WorkMaterialHint = {
   reason: "tile_adhesive" | "ytong" | "chases" | "waterproofing";
@@ -11,7 +12,7 @@ export type WorkMaterialHint = {
 /** Suggestions are questions, never recorded consumption or automatic catalog matches.
  * Prefer an actual offer description / confirmed productivity text over a guessed material.
  */
-export function suggestMaterialsForWork(workDescription: string, catalog: CatalogItem[]): WorkMaterialHint | null {
+export function suggestMaterialsForWork(workDescription: string, catalog: CatalogItem[], history: ConfirmedMaterialUse[] = []): WorkMaterialHint | null {
   const work = normalizeTerm(workDescription);
   if (!work) return null;
   let reason: WorkMaterialHint["reason"] | null = null;
@@ -22,7 +23,7 @@ export function suggestMaterialsForWork(workDescription: string, catalog: Catalo
     reason = "waterproofing";
     promptBa = "Jesi li za hidroizolaciju koristio uobičajene materijale ili nešto drugo? Koje proizvode i koliko si potrošio?";
     promptDe = "Hast du für die Abdichtung die üblichen Materialien oder andere verwendet? Welche Produkte und wie viel?";
-    materialTerms = ["abdichtung", "dicht", "hidroizol", "grundierung", "primer", "dichtband", "brtven", "manschette", "manzeta"];
+    materialTerms = ["abdichtung", "dicht", "hidroizol", "grundierung", "primer", "dichtband", "brtven", "manschette", "manzeta", "dp1k", "am100", "am 100"];
   } else if (/\b(ytong|porenbeton|gasbeton)\b/.test(work) && /\b(zid|zida|zidanje|mauer|kleben|blok|block)\b/.test(work)) {
     reason = "ytong";
     promptBa = "Jesi li danas trošio Ytong blokove ili ljepilo za Ytong? Ako jesi, koliko i u kojoj jedinici?";
@@ -40,9 +41,13 @@ export function suggestMaterialsForWork(workDescription: string, catalog: Catalo
     materialTerms = ["kleber", "ljepilo", "fliesenkleber"];
   }
   if (!reason) return null;
-  const catalogSuggestions = catalog.filter(item => {
+  const learned = learnedMaterialsForWork(workDescription, catalog, history);
+  const learnedIds = new Set(learned.map(item => String(item.material.id)));
+  const fallback = catalog.filter(item => {
     const names = [item.name, ...(item.aliases || [])].map(normalizeTerm);
     return names.some(name => materialTerms.some(term => name.includes(term)));
-  }).slice(0, 8);
+  });
+  // Confirmed use ranks first. Unseen catalog products follow without invented usage counts.
+  const catalogSuggestions = [...learned.map(item => item.material), ...fallback.filter(item => !learnedIds.has(String(item.id)))].slice(0, 8);
   return { reason, promptBa, promptDe, catalogSuggestions, optional: true };
 }
