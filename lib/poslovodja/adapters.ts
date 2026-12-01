@@ -24,7 +24,25 @@ export type ExistingOfferWork = {
   id: number;
   [column: string]: unknown;
 };
-/** Offer mapping requires verification of actual column names; never guess titles. */
+/** Verified against public.ai_offer_work_plans schema (2026-12-01). */
+export type ExistingOfferWorkPlan = {
+  id: number;
+  baustelle_id: number;
+  room_id: number | null;
+  description_de: string | null;
+  translated_names: Record<string, unknown> | null;
+  unit: string | null;
+  is_pauschal: boolean | null;
+};
+export function mapExistingOfferWorkPlans(rows: ExistingOfferWorkPlan[]): OfferItem[] {
+  return rows.flatMap(row => {
+    const titleDe = row.description_de?.trim();
+    if (!titleDe) return [];
+    const aliases = Object.values(row.translated_names || {}).filter((x): x is string => typeof x === "string" && !!x.trim());
+    return [{ id: String(row.id), titleDe, unit: row.unit, aliases }];
+  });
+}
+/** Compatibility mapper for other offer sources. */
 export function mapOfferPositions(
   rows: ExistingOfferWork[],
   getTitleDe: (row: ExistingOfferWork) => string | null,
