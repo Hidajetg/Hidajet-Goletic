@@ -42,7 +42,10 @@ export function readyForReview(draft: SupervisorDraft): boolean {
     !!draft.siteId && !!draft.roomId && !!draft.workerId &&
     !!draft.workerText.trim() && !!draft.germanText.trim() &&
     draft.activities.every(a => missingActivityFields(a).length === 0) &&
-    draft.materials.every(m => !!m.catalogId && m.taken !== undefined && m.taken >= 0 && m.used !== undefined && m.used >= 0) &&
+    draft.materials.every(m => !!m.catalogId && !!m.name.trim() && !!m.unit.trim() &&
+      (m.taken !== undefined || m.used !== undefined) &&
+      (m.taken === undefined || (Number.isFinite(m.taken) && m.taken >= 0)) &&
+      (m.used === undefined || (Number.isFinite(m.used) && m.used >= 0))) &&
     draft.photos.every(p => !!p.storagePath);
 }
 /** Only the server may accept a confirmed draft, after auth, access and validation. */
