@@ -5,26 +5,34 @@ export type MaterialVoiceAnswer =
   | { kind: "quantity"; quantity: number; spokenUnit: string | null }
   | { kind: "unclear" };
 
-const negative = /^(ne|nisam|nije|nista|ništa|nein|no|none|nicht|kein|keine|yoq|yo'q|nepouzil|nepouzil jsem|nepoužil|nepoužil jsem)\b/i;
+const negative = /^(nisam|nije kori[sš]teno|nein|no|none|nicht verwendet|nepouzil|nepouzil jsem|yoq)\b/i;
 const positive = /^(da|jesam|ja|yes|ano|ha)\b/i;
-const unitWords = /(kg|kilogram(?:a|e)?|g|gram(?:a)?|l|lit(?:ar|ra|ara|re)?|kom(?:ada)?|st(?:uck|ueck)?|m2|m²|m|met(?:ar|ra|ara|re)?|paket(?:a)?|vre[cć](?:a|e)?|karton(?:a)?)/i;
+const units: Array<[RegExp, string]> = [
+  [/^(kg|kilogram(?:a|e)?)\b/, "kg"],
+  [/^(g|gram(?:a)?)\b/, "g"],
+  [/^(l|lit(?:ar|ra|ara|re)?)\b/, "l"],
+  [/^(kom(?:ada)?|stuck|stueck)\b/, "kom"],
+  [/^(m2|m²)\b/, "m²"],
+  [/^(m|met(?:ar|ra|ara|re)?)\b/, "m"],
+  [/^(paket(?:a)?)\b/, "paket"],
+  [/^(vrec(?:a|e)?)\b/, "vreća"],
+  [/^(karton(?:a)?)\b/, "karton"],
+];
 
-/** Conservative parsing of the answer to ONE named material question.
- * Never interprets a number without context as a confirmed consumption entry.
- */
+/** Only handles one current material question. Unknowns require clarification. */
 export function parseMaterialVoiceAnswer(transcript: string): MaterialVoiceAnswer {
-  const spoken = transcript.trim().toLowerCase().replace(/,/g, ".");
-  if (!spoken) return { kind: "unclear" };
-  const normalized = normalizeTerm(spoken);
-  if (negative.test(normalized)) return { kind: "skip" };
-  const match = normalized.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(.*)$/);
+  const spoken = normalizeTerm(transcript.trim().toLowerCase().replace(/,/g, "."));
+  if (!spoken || /^(ne znam|ne znam koliko|i don't know|ich weiss nicht|ich weiß nicht|nev[ií]m)/.test(spoken)) return { kind: "unclear" };
+  if (negative.test(spoken)) return { kind: "skip" };
+  const match = spoken.match(/^(?:(da|jesam|ja|yes|ano|ha)\s+)?(\d+(?:\.\d+)?)\s*(.*)$/);
   if (!match) return { kind: "unclear" };
-  const quantity = Number(match[1]);
+  const quantity = Number(match[2]);
   if (!Number.isFinite(quantity) || quantity <= 0) return { kind: "unclear" };
-  const before = normalized.slice(0, match.index).trim();
-  const after = match[2].trim();
-  // Require an explicit affirmative or a unit, not an arbitrary number in a sentence.
-  const unit = after.match(unitWords)?.[0] ?? null;
-  if (!positive.test(before) && !unit) return { kind: "unclear" };
+  const rest = match[3].trim();
+  const unit = units.find(([pattern]) => pattern.test(rest))?.[1] ?? null;
+  // Do not interpret an unrelated number as material consumption.
+  if (!unit && !positive.test(spoken)) return { kind: "unclear" };
+  // Unrecognized trailing text may refer to a different material.
+  if (rest && !unit) return { kind: "unclear" };
   return { kind: "quantity", quantity, spokenUnit: unit };
 }
