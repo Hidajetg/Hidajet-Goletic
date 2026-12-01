@@ -3,16 +3,16 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "../../../../../../lib/supabase";
-import { mapGroupedMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../../lib/poslovodja/adapters";
-import { matchOfferPosition, type CatalogItem, type OfferItem } from "../../../../../../lib/poslovodja/catalog";
-import { extractCatalogMentions } from "../../../../../../lib/poslovodja/material-extraction";
-import { parseMaterialVoiceAnswer } from "../../../../../../lib/poslovodja/material-voice-answer";
-import { checkMaterialUnit } from "../../../../../../lib/poslovodja/material-unit-check";
-import { nextDialogueQuestion } from "../../../../../../lib/poslovodja/dialogue";
-import { suggestMaterialsForWork } from "../../../../../../lib/poslovodja/work-material";
-import { materialQuestionsForWork, workMaterialGroupIds, WORK_MATERIAL_GROUPS, type GroupedMaterial } from "../../../../../../lib/poslovodja/material-groups";
-import { ceramicMovementQuestions, reconcileCeramicStock, proposedAreaM2, productivityQuestions, type ProductivityKind, type ProductivityMeasurements, type CeramicMovement } from "../../../../../../lib/poslovodja/productivity-questions";
+import { supabase } from "../../../../../lib/supabase";
+import { mapGroupedMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../lib/poslovodja/adapters";
+import { matchOfferPosition, type CatalogItem, type OfferItem } from "../../../../../lib/poslovodja/catalog";
+import { extractCatalogMentions } from "../../../../../lib/poslovodja/material-extraction";
+import { parseMaterialVoiceAnswer } from "../../../../../lib/poslovodja/material-voice-answer";
+import { checkMaterialUnit } from "../../../../../lib/poslovodja/material-unit-check";
+import { nextDialogueQuestion } from "../../../../../lib/poslovodja/dialogue";
+import { suggestMaterialsForWork } from "../../../../../lib/poslovodja/work-material";
+import { materialQuestionsForWork, workMaterialGroupIds, WORK_MATERIAL_GROUPS, type GroupedMaterial } from "../../../../../lib/poslovodja/material-groups";
+import { ceramicMovementQuestions, reconcileCeramicStock, proposedAreaM2, productivityQuestions, type ProductivityKind, type ProductivityMeasurements, type CeramicMovement } from "../../../../../lib/poslovodja/productivity-questions";
 
 type Stage = "productivity" | "material" | "photos" | "hours" | "review";
 const stages: Stage[] = ["productivity", "material", "photos", "hours", "review"];
