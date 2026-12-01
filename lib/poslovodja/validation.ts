@@ -64,7 +64,7 @@ export function validateDayDraft(draft: DayDraft): {
       issues.push({ code: "BREAK_OUTSIDE_SHIFT", message: "Break is not entirely within a work shift." });
     }
   }
-  const gross = validShifts.reduce((sum, [a, b]) => sum + b - a, 0);
+  // Calculate the union of shift minutes. Overlapping shifts remain an error,\n  // but must not inflate the reported daily hours.\n  const shiftMinutes = new Set<number>();\n  for (const [start, end] of validShifts) {\n    for (let minute = start; minute < end; minute++) shiftMinutes.add(minute);\n  }\n  const gross = shiftMinutes.size;
   // Count each break minute at most once, even if duplicate break intervals were entered.
   const breakMinutes = new Set<number>();
   for (const br of validBreaks) {
