@@ -30,7 +30,7 @@ export function nextDialogueQuestion(input: { language: string; kind: Productivi
     const field = missingWork[0];
     return { field, category:"productivity", prompt:productivity[field][language] };
   }
-  if (input.ceramicWork) {
+  if (false && input.ceramicWork) {
     const missingMaterial = ceramicMovementQuestions(input.movement);
     if (missingMaterial.length) {
       const field = missingMaterial[0];
