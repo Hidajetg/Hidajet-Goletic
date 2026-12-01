@@ -36,7 +36,7 @@ export function productivityQuestions(
     if (!(value.areaM2 != null && value.areaM2 > 0)) {
       if (!(value.lengthM != null && value.lengthM > 0)) questions.push("floor_length");
       if (!(value.widthM != null && value.widthM > 0)) questions.push("floor_width");
-      if (questions.length === 0) questions.push("area");
+      // When both dimensions exist, the UI proposes their product for explicit confirmation.
     }
   } else if (kind === "wall") {
     if (!value.wallOrientation) questions.push("wall_orientation");
