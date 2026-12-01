@@ -3,6 +3,7 @@ import type { CatalogItem, OfferItem } from "./catalog";
 /** Pure adapters for the EXISTING Solstone tables. No database writes. */
 export type ExistingMaterial = {
   id: number;
+  group_id?: number | null;
   naziv: string;
   jedinica: string | null;
   naziv_de?: string | null;
@@ -53,4 +54,12 @@ export function mapOfferPositions(
     if (!titleDe) return [];
     return [{ id: String(row.id), titleDe, unit: getUnit(row) }];
   });
+}
+
+/** Keep real material group IDs for work-specific questions. */
+export function mapGroupedMaterials(rows: ExistingMaterial[]): import("./material-groups").GroupedMaterial[] {
+  return mapExistingMaterials(rows).map(item => ({
+    ...item,
+    groupId: rows.find(row => String(row.id) === String(item.id))?.group_id ?? null,
+  }));
 }
