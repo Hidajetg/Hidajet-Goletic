@@ -1,7 +1,7 @@
 import { normalizeTerm, type CatalogItem } from "./catalog";
 
 export type WorkMaterialHint = {
-  reason: "tile_adhesive" | "ytong" | "chases";
+  reason: "tile_adhesive" | "ytong" | "chases" | "waterproofing";
   promptBa: string;
   promptDe: string;
   catalogSuggestions: CatalogItem[];
@@ -18,7 +18,12 @@ export function suggestMaterialsForWork(workDescription: string, catalog: Catalo
   let promptBa = "";
   let promptDe = "";
   let materialTerms: string[] = [];
-  if (/\b(ytong|porenbeton|gasbeton)\b/.test(work) && /\b(zid|zida|zidanje|mauer|kleben|blok|block)\b/.test(work)) {
+  if (/\\b(hidroizolacij|hydroizolacij|abdichtung|dichtschlamm|verbundabdichtung|waterproofing)\\b/.test(work)) {
+    reason = "waterproofing";
+    promptBa = "Jesi li za hidroizolaciju koristio uobičajene materijale ili nešto drugo? Koje proizvode i koliko si potrošio?";
+    promptDe = "Hast du für die Abdichtung die üblichen Materialien oder andere verwendet? Welche Produkte und wie viel?";
+    materialTerms = ["abdichtung", "dicht", "hidroizol", "grundierung", "primer", "dichtband", "brtven", "manschette", "manzeta"];
+  } else if (/\\b(ytong|porenbeton|gasbeton)\\b/.test(work) && /\b(zid|zida|zidanje|mauer|kleben|blok|block)\b/.test(work)) {
     reason = "ytong";
     promptBa = "Jesi li danas trošio Ytong blokove ili ljepilo za Ytong? Ako jesi, koliko i u kojoj jedinici?";
     promptDe = "Hast du heute Ytong-Steine oder Ytong-Kleber verbraucht? Wenn ja, wie viel und in welcher Einheit?";
