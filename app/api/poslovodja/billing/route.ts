@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getVerifiedAdmin, getVerifiedAppUser } from "../../../../lib/verified-dashboard-admin";
-import { supabaseAdmin } from "../../../../lib/supabase-admin";
+import { getVerifiedAdmin, getVerifiedAppUser } from "../../../lib/verified-dashboard-admin";
+import { supabaseAdmin } from "../../../lib/supabase-admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
