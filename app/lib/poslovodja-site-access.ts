@@ -22,6 +22,10 @@ export async function canAccessPoslovodjaSite(
   siteId: number,
 ): Promise<boolean> {
   if (!Number.isSafeInteger(siteId) || siteId <= 0) return false;
+  // Archived workers must never regain access through a still-valid cookie.
+  const worker = await supabaseAdmin.from("workers")
+    .select("id,active,archived_at").eq("id", Number(user.id)).maybeSingle();
+  if (worker.error || !worker.data || worker.data.active === false || worker.data.archived_at) return false;
   if (user.isAdmin) return true;
   const { data, error } = await supabaseAdmin.from("work_calendar")
     .select("worker_name")
