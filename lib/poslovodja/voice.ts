@@ -30,6 +30,6 @@ export function selectFemaleVoice(
     v.lang.toLowerCase().split("-")[0] === base);
   // Browsers do not expose a reliable voice gender property.
   // Only accept voices explicitly listed by the voice provider as female.
-  const femaleNames = /\b(female|woman|frau|žena|zira|samantha|victoria|karen|anna|helena|milena|jenny|aria|sonia|natasha)\b/i;
+  const femaleNames = /\b(female|woman|frau|žena|zira|samantha|victoria|karen|anna|helena|milena|jenny|aria|sonia|natasha|katja|hedda|marlene|vicki|tessa|amelie|lena|amala)\b/i;
   return matching.find(v => femaleNames.test(v.name)) || null;
 }
