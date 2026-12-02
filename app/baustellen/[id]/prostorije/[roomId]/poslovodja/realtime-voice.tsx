@@ -17,10 +17,11 @@ type Props = {
   language: string;
   stage: string;
   onWorkerTranscript: (text: string) => void;
+  onSessionStart?: () => void;
 };
 
 export default function PoslovodjaRealtimeVoice({
-  siteId, roomId, language, stage, onWorkerTranscript,
+  siteId, roomId, language, stage, onWorkerTranscript, onSessionStart,
 }: Props) {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
@@ -55,6 +56,8 @@ export default function PoslovodjaRealtimeVoice({
 
   async function connect() {
     if (status !== "idle" || connecting.current) return;
+    onSessionStart?.();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setError("");
     setWorkerText("");
     setAssistantText("");
