@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getVerifiedAdmin, getVerifiedAppUser } from "../../../lib/verified-dashboard-admin";
 import { supabaseAdmin } from "../../../lib/supabase-admin";
+import { canAccessPoslovodjaSite } from "../../../lib/poslovodja-site-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export async function GET(request: Request) {
   if (!user) return NextResponse.json({error:"Unauthorized"},{status:401,headers:noCache});
   const id = parseId(new URL(request.url).searchParams.get("siteId"));
   if (!id) return NextResponse.json({error:"Invalid siteId"},{status:400,headers:noCache});
+  if (!await canAccessPoslovodjaSite(user,id)) return NextResponse.json({error:"No access to this site today"},{status:403,headers:noCache});
   const site = await supabaseAdmin.from("baustellen").select("id").eq("id",id).maybeSingle();
   if (site.error) return NextResponse.json({error:"Site lookup failed"},{status:503,headers:noCache});
   if (!site.data) return NextResponse.json({error:"Site not found"},{status:404,headers:noCache});
