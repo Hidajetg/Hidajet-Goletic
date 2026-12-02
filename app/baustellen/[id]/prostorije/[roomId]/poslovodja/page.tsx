@@ -254,6 +254,20 @@ export default function PoslovodjaPage() {
     synthesizer.speak(utterance);
     return true;
   }, [lang]);
+  // Best-effort welcome when the room opens. Some browsers require a tap
+  // before they permit audio playback; the top controls always remain usable.
+  useEffect(() => {
+    if (!langLoaded || greetedOnEntry.current) return;
+    greetedOnEntry.current = true;
+    const greeting = firstQuestion[lang] || firstQuestion.ba;
+    const timer = window.setTimeout(() => {
+      if (speakText(greeting)) {
+        setVoiceOn(true);
+        lastSpokenPrompt.current = lang + ":productivity:" + greeting;
+      }
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [langLoaded, lang, speakText]);
   useEffect(() => {
     if (!voiceOn || listening || !voicePrompt) return;
     const key = lang + ":" + stage + ":" + voicePrompt;
