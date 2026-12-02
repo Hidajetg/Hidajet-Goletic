@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
 import PoslovodjaRealtimeVoice from "./realtime-voice";
-import { selectFemaleVoice } from "../../../../../../lib/poslovodja/voice";
+import { selectMaleVoice } from "../../../../../../lib/poslovodja/voice";
 import { mapGroupedMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../../lib/poslovodja/adapters";
 import { matchOfferPosition, type CatalogItem, type OfferItem } from "../../../../../../lib/poslovodja/catalog";
 import { extractCatalogMentions } from "../../../../../../lib/poslovodja/material-extraction";
@@ -164,7 +164,7 @@ export default function PoslovodjaPage() {
       if (/^(ponovi|ponovite|wiederholen|wiederhole|repeat|zopakuj|takrorla)$/.test(spokenCommand)) {
         rec.stop();
         setListening(false);
-        if (!speakText(voicePrompt)) setVoiceError(lang === "de" ? "Keine passende Frauenstimme gefunden." : "Nema dostupnog ženskog glasa.");
+        if (!speakText(voicePrompt)) setVoiceError(lang === "de" ? "Keine passende Männerstimme gefunden." : "Nema dostupnog muškog glasa.");
         return;
       }
       if (/^(dalje|nastavi|weiter|next|dalsi|keyingi)$/.test(spokenCommand)) {
@@ -247,7 +247,7 @@ export default function PoslovodjaPage() {
     const synthesizer = window.speechSynthesis;
     const voices = synthesizer.getVoices();
     // The device must provide an explicitly identifiable female voice.
-    const preferred = selectFemaleVoice(voices, lang);
+    const preferred = selectMaleVoice(voices, lang);
     const selected = voices.find(voice => voice.voiceURI === preferred?.voiceURI);
     if (!selected) return false;
     synthesizer.cancel();
@@ -277,7 +277,7 @@ export default function PoslovodjaPage() {
     const key = lang + ":" + stage + ":" + voicePrompt;
     if (lastSpokenPrompt.current === key) return;
     lastSpokenPrompt.current = key;
-    if (!speakText(voicePrompt)) setVoiceError(lang === "de" ? "Keine passende Frauenstimme auf diesem Gerät gefunden." : "Na uređaju nije pronađen odgovarajući ženski glas.");
+    if (!speakText(voicePrompt)) setVoiceError(lang === "de" ? "Keine passende Männerstimme auf diesem Gerät gefunden." : "Na uređaju nije pronađen odgovarajući ženski glas.");
     else setVoiceError("");
   }, [voiceOn, listening, voicePrompt, lang, stage, speakText]);
   useEffect(() => () => { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
@@ -285,7 +285,7 @@ export default function PoslovodjaPage() {
     <main className={styles.shell}>
       <header className={styles.top}>
         <Link href={"/baustellen/" + siteId + "/prostorije/" + roomId}>← {t.back}</Link>
-        <div className={styles.brand}><span className={styles.brandAvatar} aria-hidden="true">👷‍♀️</span><div><strong>Poslovođa</strong><small>{t.test}</small></div></div>
+        <div className={styles.brand}><span className={styles.brandAvatar} aria-hidden="true">👷‍♂️</span><div><strong>Poslovođa</strong><small>{t.test}</small></div></div>
         <select className={styles.lang} aria-label="Sprache / Jezik" value={lang} onChange={(event) => {
           const value = event.target.value;
           recognition.current?.stop();
@@ -341,7 +341,7 @@ export default function PoslovodjaPage() {
               return;
             }
             if (!speakText(voicePrompt)) {
-              setVoiceError(lang === "de" ? "Keine passende Frauenstimme verfügbar. Für natürliche Sprache wird eine Echtzeit-KI-Verbindung benötigt." : "Nema odgovarajućeg ženskog glasa. Za prirodan razgovor potrebna je stvarna AI glasovna veza.");
+              setVoiceError(lang === "de" ? "Keine passende Männerstimme verfügbar. Für natürliche Sprache wird eine Echtzeit-KI-Verbindung benötigt." : "Nema odgovarajućeg muškog glasa. Za prirodan razgovor potrebna je stvarna AI glasovna veza.");
               return;
             }
             setVoiceError("");
