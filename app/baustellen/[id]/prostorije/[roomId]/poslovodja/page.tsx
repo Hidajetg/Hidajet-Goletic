@@ -147,6 +147,32 @@ export default function PoslovodjaPage() {
     rec.lang = speechLang[lang] || "bs-BA";
     rec.onresult = (event) => {
       const transcript = Array.from(event.results).map(r => r[0]?.transcript || "").join(" ");
+      const spokenCommand = transcript.toLocaleLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().replace(/[.!?]+$/, "");
+      if (/^(ponovi|ponovite|wiederholen|wiederhole|repeat|zopakuj|takrorla)$/.test(spokenCommand)) {
+        rec.stop();
+        setListening(false);
+        if (!speakText(voicePrompt)) setVoiceError(lang === "de" ? "Keine passende Frauenstimme gefunden." : "Nema dostupnog ženskog glasa.");
+        return;
+      }
+      if (/^(dalje|nastavi|weiter|next|dalsi|keyingi)$/.test(spokenCommand)) {
+        rec.stop();
+        setListening(false);
+        setStage(current => stages[Math.min(stages.indexOf(current) + 1, stages.length - 1)]);
+        return;
+      }
+      if (/^(nazad|zuruck|zurueck|back|zpet|orqaga)$/.test(spokenCommand)) {
+        rec.stop();
+        setListening(false);
+        setStage(current => stages[Math.max(stages.indexOf(current) - 1, 0)]);
+        return;
+      }
+      if (/^(ispravi|ispravka|korrigieren|correct|edit|opravit|tuzat)$/.test(spokenCommand)) {
+        rec.stop();
+        setListening(false);
+        setStage(current => current === "review" ? "productivity" : current);
+        setMaterialAnswerMessage(lang === "de" ? "Was möchtest du korrigieren? Du kannst den Text bearbeiten." : "Što želiš ispraviti? Možeš urediti unos.");
+        return;
+      }
       setAnswers(previous => ({ ...previous, [stage]: [previous[stage], transcript].filter(Boolean).join(" ").trim() }));
       // On the material stage, recognize the answer to the current catalog question.
       // Never save a quantity without the worker's explicit review.
