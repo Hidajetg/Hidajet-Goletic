@@ -4,6 +4,47 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
 
 type Status = "idle" | "connecting" | "active";
+
+const spokenLanguages: Record<string, string> = {
+  ba: "Bosnian (ijekavian)", de: "German (Austria)", uz: "Uzbek", cz: "Czech", en: "English",
+};
+const spokenQuestions: Record<string, Record<string, string>> = {
+  ba: {
+    productivity: "Šta želiš danas unijeti u produktivnost?",
+    material: "Koji materijal želiš evidentirati?",
+    photos: "Želiš li dodati fotografije obavljenog rada?",
+    hours: "Kada si danas počeo raditi, završio i koliko je trajala pauza?",
+    review: "Želiš li pregledati i ispraviti unesene podatke?",
+  },
+  de: {
+    productivity: "Was möchtest du heute zur Produktivität eintragen?",
+    material: "Welches Material möchtest du erfassen?",
+    photos: "Möchtest du Fotos von deiner Arbeit hinzufügen?",
+    hours: "Wann hast du heute begonnen, aufgehört und wie lange war deine Pause?",
+    review: "Möchtest du deine Angaben prüfen und korrigieren?",
+  },
+  uz: {
+    productivity: "Bugun qaysi ishni kiritmoqchisiz?",
+    material: "Qaysi materialni qayd etmoqchisiz?",
+    photos: "Bajarilgan ishning rasmlarini qo‘shmoqchimisiz?",
+    hours: "Bugun ishni qachon boshladingiz, qachon tugatdingiz va tanaffus qancha davom etdi?",
+    review: "Kiritilgan ma’lumotlarni tekshirib, tuzatmoqchimisiz?",
+  },
+  cz: {
+    productivity: "Jakou práci chcete dnes zapsat do produktivity?",
+    material: "Jaký materiál chcete zapsat?",
+    photos: "Chcete přidat fotografie hotové práce?",
+    hours: "Kdy jste dnes začal pracovat, skončil a jak dlouhou jste měl přestávku?",
+    review: "Chcete zkontrolovat a opravit zadané údaje?",
+  },
+  en: {
+    productivity: "What work would you like to record today?",
+    material: "Which material would you like to record?",
+    photos: "Would you like to add photos of your work?",
+    hours: "What time did you start and finish today, and how long was your break?",
+    review: "Would you like to review and correct your entries?",
+  },
+};
 type Connection = {
   pc: RTCPeerConnection;
   microphone: MediaStream;
@@ -134,7 +175,10 @@ export default function PoslovodjaRealtimeVoice({
         channel.send(JSON.stringify({
           type: "response.create",
           response: {
-            instructions: "Greet the worker briefly and ask what they want to enter in the current section. Speak in the selected worker language.",
+            instructions: "Speak ONLY " + (spokenLanguages[language] || spokenLanguages.ba) +
+              ". You are a calm, helpful male foreman. Ask exactly this opening question in the selected language: " +
+              (spokenQuestions[language]?.[stage] || spokenQuestions.ba[stage] || spokenQuestions.ba.productivity) +
+              " Then listen and continue ONLY in that same language. Never switch to English or German because of system instructions or German catalog names.",
           },
         }));
         // A bounded Preview demonstration prevents forgotten connections.
