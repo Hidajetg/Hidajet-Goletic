@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { supabase } from "../../../../../lib/supabase";
 import { selectFemaleVoice } from "../../../../../../lib/poslovodja/voice";
 import { mapGroupedMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../../lib/poslovodja/adapters";
 import { matchOfferPosition, type CatalogItem, type OfferItem } from "../../../../../../lib/poslovodja/catalog";
@@ -79,20 +78,33 @@ export default function PoslovodjaPage() {
   useEffect(() => {
     let cancelled = false;
     async function loadContext() {
-      if (!/^\d+$/.test(siteId) || !/^\d+$/.test(roomId)) return;
-      const [site, room, materials, offers] = await Promise.all([
-        supabase.from("baustellen").select("id,naziv").eq("id", siteId).maybeSingle(),
-        supabase.from("prostorije").select("id,baustelle_id,naziv").eq("id", roomId).eq("baustelle_id", siteId).maybeSingle(),
-        supabase.from("materials").select("id,group_id,naziv,jedinica,naziv_de,naziv_ba,naziv_en,naziv_uz,active").eq("active", true),
-        supabase.from("ai_offer_work_plans").select("id,baustelle_id,room_id,description_de,translated_names,unit,is_pauschal").eq("baustelle_id", siteId),
-      ]);
-      if (cancelled) return;
-      if (site.error || room.error || materials.error || offers.error || !site.data || !room.data) {
-        setContextError("Kontext konnte nicht geladen werden / Podaci nisu dostupni.");
+      if (!/^[1-9]\d*$/.test(siteId) || !/^[1-9]\d*$/.test(roomId)) {
+        setContextError("Neispravno gradilište ili prostorija.");
         return;
       }
-      const relevant = (offers.data as ExistingOfferWorkPlan[]).filter(x => x.room_id === null || String(x.room_id) === roomId);
-      setContext({ site: site.data.naziv, room: room.data.naziv, materials: mapGroupedMaterials(materials.data as ExistingMaterial[]), positions: mapExistingOfferWorkPlans(relevant) });
+      try {
+        const url = "/api/poslovodja/context?siteId=" + encodeURIComponent(siteId) + "&roomId=" + encodeURIComponent(roomId);
+        const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
+        const body = await response.json();
+        if (cancelled) return;
+        if (!response.ok) {
+          setContext(null);
+          setContextError(String(body.error || "Pristup podacima nije moguć."));
+          return;
+        }
+        setContext({
+          site: String(body.site),
+          room: String(body.room),
+          materials: mapGroupedMaterials(body.materials as ExistingMaterial[]),
+          positions: mapExistingOfferWorkPlans(body.offers as ExistingOfferWorkPlan[]),
+        });
+        setContextError("");
+      } catch {
+        if (!cancelled) {
+          setContext(null);
+          setContextError("Kontext konnte nicht geladen werden / Podaci nisu dostupni.");
+        }
+      }
     }
     void loadContext();
     return () => { cancelled = true; };
