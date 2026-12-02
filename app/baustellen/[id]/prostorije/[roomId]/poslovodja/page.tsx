@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../../../../lib/supabase";
+import { selectFemaleVoice } from "../../../../../../lib/poslovodja/voice";
 import { mapGroupedMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../../lib/poslovodja/adapters";
 import { matchOfferPosition, type CatalogItem, type OfferItem } from "../../../../../../lib/poslovodja/catalog";
 import { extractCatalogMentions } from "../../../../../../lib/poslovodja/material-extraction";
@@ -49,6 +50,8 @@ export default function PoslovodjaPage() {
   const [stage, setStage] = useState<Stage>("productivity");
   const [answers, setAnswers] = useState<Record<Stage, string>>({ productivity: "", material: "", photos: "", hours: "", review: "" });
   const [listening, setListening] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
   const [photoNames, setPhotoNames] = useState<string[]>([]);
   const [context, setContext] = useState<{ site: string; room: string; materials: GroupedMaterial[]; positions: OfferItem[] } | null>(null);
   const [contextError, setContextError] = useState("");
@@ -67,6 +70,7 @@ export default function PoslovodjaPage() {
   const [billingStatus, setBillingStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [areaApproved, setAreaApproved] = useState(false);
   const recognition = useRef<Recognition | null>(null);
+  const lastSpokenPrompt = useRef("");
   useEffect(() => {
     const saved = localStorage.getItem("lang") || "ba";
     setLang(labels[saved] ? saved : "ba");
@@ -121,6 +125,8 @@ export default function PoslovodjaPage() {
   const nextQuestion = nextDialogueQuestion({ language: lang, kind: workKind, measurements, ceramicWork, movement });
   const index = stages.indexOf(stage);
   function listen() {
+    // Avoid recording the spoken question as the worker’s answer.
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     const w = window as RecognitionWindow;
     const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Ctor) return;
@@ -156,6 +162,34 @@ export default function PoslovodjaPage() {
   const texts = labels[lang] || labels.ba;
   const questions = prompts[lang] || prompts.ba;
   const t = ui[lang] || ui.ba;
+  const voicePrompt = stage === "material" && materialQuestions.length > 0
+    ? lang === "de" ? materialQuestions[0].promptDe : materialQuestions[0].promptBa
+    : stage === "productivity" && nextQuestion ? nextQuestion.prompt : questions[index];
+  const speakText = useCallback((message: string): boolean => {
+    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return false;
+    const synthesizer = window.speechSynthesis;
+    const voices = synthesizer.getVoices();
+    // The device must provide an explicitly identifiable female voice.
+    const preferred = selectFemaleVoice(voices, lang);
+    const selected = voices.find(voice => voice.voiceURI === preferred?.voiceURI);
+    if (!selected) return false;
+    synthesizer.cancel();
+    const utterance = new SpeechSynthesisUtterance(message);
+    utterance.lang = selected.lang;
+    utterance.voice = selected;
+    utterance.rate = 0.9;
+    synthesizer.speak(utterance);
+    return true;
+  }, [lang]);
+  useEffect(() => {
+    if (!voiceOn || listening || !voicePrompt) return;
+    const key = lang + ":" + stage + ":" + voicePrompt;
+    if (lastSpokenPrompt.current === key) return;
+    lastSpokenPrompt.current = key;
+    if (!speakText(voicePrompt)) setVoiceError(lang === "de" ? "Keine passende Frauenstimme auf diesem Gerät gefunden." : "Na uređaju nije pronađen odgovarajući ženski glas.");
+    else setVoiceError("");
+  }, [voiceOn, listening, voicePrompt, lang, stage, speakText]);
+  useEffect(() => () => { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   return (
     <main style={{ maxWidth: 660, margin: "0 auto", padding: 20, fontFamily: "Arial, sans-serif" }}>
       <Link href={`/baustellen/${siteId}/prostorije/${roomId}`}>← {t.back}</Link>
@@ -172,6 +206,27 @@ export default function PoslovodjaPage() {
       {stage !== "review" ? <>
         <h2>{texts[index]}</h2>
         <p>{questions[index]}</p>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14 }}>
+          <button type="button" onClick={() => {
+            if (voiceOn) {
+              setVoiceOn(false);
+              window.speechSynthesis?.cancel();
+              lastSpokenPrompt.current = "";
+            } else {
+              if (!speakText(voicePrompt)) {
+                setVoiceError(lang === "de" ? "Keine passende Frauenstimme auf diesem Gerät gefunden." : "Na uređaju nije pronađen odgovarajući ženski glas.");
+                return;
+              }
+              setVoiceError("");
+              lastSpokenPrompt.current = lang + ":" + stage + ":" + voicePrompt;
+              setVoiceOn(true);
+            }
+          }} style={{ padding: "9px 14px", borderRadius: 8, border: "1px solid #d97706" }}>
+            {voiceOn ? (lang === "de" ? "🔇 Stimme ausschalten" : "🔇 Isključi glas") : (lang === "de" ? "🔊 Stimme einschalten" : "🔊 Uključi glas")}
+          </button>
+          {voiceOn && <button type="button" onClick={() => { lastSpokenPrompt.current = lang + ":" + stage + ":" + voicePrompt; if (!speakText(voicePrompt)) setVoiceError(lang === "de" ? "Keine passende Frauenstimme auf diesem Gerät gefunden." : "Na uređaju nije pronađen odgovarajući ženski glas."); }} style={{ padding: "9px 14px", borderRadius: 8, border: "1px solid #ddd" }}>{lang === "de" ? "↻ Frage wiederholen" : "↻ Ponovi pitanje"}</button>}
+        </div>
+        {voiceError && <p role="alert">{voiceError}</p>}
         {nextQuestion && (stage === "productivity" || stage === "material") && <aside aria-live="polite" style={{ background: "#fff7ed", padding: 14, borderRadius: 10, marginBottom: 14 }}><strong>👷 {lang === "de" ? "Nächste Frage" : lang === "en" ? "Next question" : "Sljedeće pitanje"}</strong><p>{nextQuestion.prompt}</p>{nextQuestion.category !== stage && <button type="button" onClick={() => setStage(nextQuestion.category)}>{lang === "de" ? "Zur Frage" : "Idi na pitanje"}</button>}</aside>}
         {stage === "productivity" && <section style={{ padding: 14, marginBottom: 14, border: "1px solid #ddd", borderRadius: 10 }}><label>{lang === "de" ? "Art der Arbeit" : "Vrsta posla"} <select value={workKind} onChange={e => setWorkKind(e.target.value as ProductivityKind)}><option value="floor">Pod / Boden m²</option><option value="wall">Zid / Wand m²</option><option value="linear">Dužni metri / Laufmeter</option><option value="free">Slobodni unos / Freie Eingabe</option></select></label><p style={{ fontSize: 13, color: "#92400e" }}>{lang === "de" ? `Abrechnungsart: ${projectM2 ? "m²" : billingMode === "position" ? "Angebotspositionen" : billingStatus === "ready" ? "nicht festgelegt" : "nicht verfügbar"}` : `Način obračuna: ${projectM2 ? "m²" : billingMode === "position" ? "prema pozicijama iz ponude" : billingStatus === "ready" ? "nije određen" : "postavka nije dostupna"}` }</p><p><label><input type="checkbox" checked={ceramicWork} onChange={e => setCeramicWork(e.target.checked)} /> {lang === "de" ? "Keramik / Fliesen" : "Keramika / pločice"}</label></p>{productivityQuestions(workKind, measurements, ceramicWork, projectM2).map(key => <label key={key} style={{ display: "block", marginTop: 10 }}>{({wall_orientation:"Koji zid gledano od vrata? / Welche Wand vom Eingang?",work_name:"Naziv posla / Arbeitsbezeichnung",unit:"Jedinica / Einheit",floor_length:"Dužina poda (m) / Bodenlänge",floor_width:"Širina poda (m) / Bodenbreite",wall_length:"Dužina zida (m) / Wandlänge",wall_height:"Visina zida (m) / Wandhöhe",area:"Površina (m²) / Fläche",linear_metres:"Dužni metri / Laufmeter",duration:"Trajanje (min) / Dauer",ceramic_name:"Naziv keramike (upiši Ne znam ako nije poznat) / Fliesenname",ceramic_format:"Format keramike (npr. 60x120) / Fliesenformat"} as Record<string,string>)[key]}<input style={{ display: "block", width: "100%", padding: 9, boxSizing: "border-box" }} type={["floor_length","floor_width","wall_length","wall_height","area","linear_metres","duration"].includes(key) ? "number" : "text"} min="0" step="any" value={key === "floor_length" || key === "wall_length" ? measurements.lengthM ?? "" : key === "floor_width" ? measurements.widthM ?? "" : key === "wall_height" ? measurements.heightM ?? "" : key === "area" ? measurements.areaM2 ?? "" : key === "linear_metres" ? measurements.linearM ?? "" : key === "duration" ? measurements.durationMinutes ?? "" : key === "wall_orientation" ? measurements.wallOrientation ?? "" : key === "ceramic_name" ? measurements.ceramicName ?? "" : key === "ceramic_format" ? measurements.ceramicFormat ?? "" : key === "work_name" ? measurements.workName ?? "" : key === "unit" ? measurements.unit ?? "" : ""} onChange={e => { setAreaApproved(false); const field = ({floor_length:"lengthM",wall_length:"lengthM",floor_width:"widthM",wall_height:"heightM",area:"areaM2",linear_metres:"linearM",duration:"durationMinutes",wall_orientation:"wallOrientation",ceramic_name:"ceramicName",ceramic_format:"ceramicFormat",work_name:"workName",unit:"unit"} as Record<string, keyof ProductivityMeasurements>)[key]; if(field) setMeasurements(old => ({...old,[field]:["ceramicName","ceramicFormat","workName","unit","wallOrientation"].includes(field) ? e.target.value : e.target.value === "" ? null : Number(e.target.value)})); }} /></label>)}</section>}
         {stage === "material" && relevantGroupIds.length > 0 && <aside style={{ background: "#f8fafc", padding: 14, borderRadius: 10, marginBottom: 14 }}><strong>{lang === "de" ? "Materialgruppen zur Arbeit" : "Grupe materijala za ovaj posao"}</strong><p>{WORK_MATERIAL_GROUPS.filter(group => relevantGroupIds.includes(group.groupId)).map(group => group.label).join(", ")}</p>{materialQuestions.length > 0 && <><p>{lang === "de" ? materialQuestions[0].promptDe : materialQuestions[0].promptBa}</p><button type="button" onClick={() => {
