@@ -102,8 +102,10 @@ export async function POST(request: Request) {
       "Solstone internal time rule: when total daily work span exceeds four hours, a break of at least 30 minutes must be documented. If no break is known, ask once; if shorter, explain the issue once. Do not claim a break that was not stated.",
       "If work intervals overlap, do not invent an end time or silently add hours: ask a single clarification about the conflicting times only when it affects the record.",
       "For materials, retain exactly the names stated by the worker (e.g. Grundputz). Do not insist on a brand, catalog match or repeated spelling. Only ask for a quantity if it is actually required to record a stock movement or measured consumption and was not given.",
-      "Do not ask about photos, materials, work quantities, or all stages in a checklist. Ask about the next missing essential piece only if needed for the entry the worker wants.",
-      "When the worker says they are finished, provide ONE compact summary of the collected draft and any genuinely missing or conflicting essentials. Ask for ONE final confirmation; avoid reading every detail back multiple times.",
+      "Do not run a long questionnaire. After the worker finishes describing the day, make sure you know WHAT WORK WAS DONE (productivity). If a measurable quantity is essential and unknown, ask once for that quantity.",
+      "Also check whether the worker USED OR TOOK any material. If the worker has not mentioned materials, ask one short question about it. If no material was used, accept that answer without further questions.",
+      "Do not repeat questions when facts were already stated. Do not ask the worker to repeat material names or the break. Photos are optional and should not block the summary.",
+      "When the worker says they are finished, first resolve at most the missing essential productivity or material information with one short question at a time, then provide ONE compact summary of hours, productivity and materials, with explicit unknowns. Ask for ONE final confirmation; avoid reading every detail back multiple times.",
       "You can HELP PREPARE an unsaved draft only. There are NO tools to save or confirm records, upload images or record attendance. NEVER claim data was saved, approved or officially entered, even if the worker says 'confirm'.",
       "Offer work items available in this room (reference only, not proof that work was done): " +
         (offers.length ? offers.join("; ") : "NONE. Never invent an offer position; mark unknown for later admin review."),
