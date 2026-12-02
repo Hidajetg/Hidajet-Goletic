@@ -122,6 +122,23 @@ const translations: Record<AppLanguage, Record<string, string>> = {
   },
 };
 
+function afterLoginPath(): string {
+  if (typeof window === "undefined") return "/dashboard";
+  const next = new URLSearchParams(window.location.search).get("next") || "";
+  // Only an internal path in this app; never accept an external redirect.
+  if (!next.startsWith("/") || next.startsWith("//") ||
+      next.includes("\\") || /[\u0000-\u001f]/.test(next)) return "/dashboard";
+  try {
+    const target = new URL(next, window.location.origin);
+    if (target.origin !== window.location.origin ||
+        !target.pathname.startsWith("/baustellen/") ||
+        !target.pathname.endsWith("/poslovodja")) return "/dashboard";
+    return target.pathname;
+  } catch {
+    return "/dashboard";
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
 
@@ -175,7 +192,7 @@ export default function LoginPage() {
 
       if (response.ok && data?.user) {
         saveUser(data.user);
-        router.replace("/dashboard");
+        router.replace(afterLoginPath());
         router.refresh();
         return;
       }
@@ -320,7 +337,7 @@ export default function LoginPage() {
 
       setPin("");
 
-      router.replace("/dashboard");
+      router.replace(afterLoginPath());
       router.refresh();
     } catch (e: any) {
       setError(e?.message || t.failed);
