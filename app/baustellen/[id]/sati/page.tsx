@@ -223,9 +223,9 @@ export default function SatiPage() {
   const [datum, setDatum] = useState(new Date().toISOString().split("T")[0]);
   const [tipUnosa, setTipUnosa] = useState("RAD");
 
-  const [pocetak, setPocetak] = useState("06:30");
-  const [kraj, setKraj] = useState("15:30");
-  const [pauza, setPauza] = useState("0.5");
+  const [pocetak, setPocetak] = useState("");
+  const [kraj, setKraj] = useState("");
+  const [pauza, setPauza] = useState("");
   const [opisPosla, setOpisPosla] = useState("");
 
   const [sati, setSati] = useState<any[]>([]);
@@ -268,6 +268,7 @@ export default function SatiPage() {
     // Bolovanje i praznik ostaju prema postojećoj dnevnoj normi aplikacije.
     if (tipUnosa !== "RAD") return 8.5;
 
+    if (!pocetak || !kraj || pauza === "") return 0;
     const total = timeToNumber(kraj) - timeToNumber(pocetak) - Number(pauza);
 
     if (total < 0) return 0;
@@ -379,7 +380,8 @@ export default function SatiPage() {
 
     if (tipUnosa === "RAD") {
       const duration = timeToNumber(kraj) - timeToNumber(pocetak);
-      if (!datum || !pocetak || !kraj) { alert(t.missingFields); return; }
+      if (!datum || !pocetak || !kraj || pauza === "") { alert(t.missingFields); return; }
+      if (duration > 4 && Number(pauza) < 0.5) { alert(t.breakRequired); return; }
       if (!Number.isFinite(duration) || duration <= 0) { alert(t.invalidTime); return; }
       if (!Number.isFinite(Number(pauza)) || Number(pauza) < 0 || Number(pauza) >= duration) { alert(t.invalidBreak); return; }
     }
@@ -431,6 +433,7 @@ export default function SatiPage() {
     playNotificationSound();
 
     setOpisPosla("");
+    setPocetak(""); setKraj(""); setPauza("");
     await loadHours();
   }
 
@@ -542,7 +545,8 @@ export default function SatiPage() {
               onChange={(e) => setPocetak(e.target.value)}
               style={styles.input}
             >
-              {vremenaPocetak.map((v) => (
+              <option value="" disabled>{lang === "de" ? "Beginn auswählen" : "Odaberi početak"}</option>
+              {vremenaPocetak.map((v) => ( 
                 <option key={v} value={v}>
                   {t.start}: {v}
                 </option>
@@ -554,7 +558,8 @@ export default function SatiPage() {
               onChange={(e) => setKraj(e.target.value)}
               style={styles.input}
             >
-              {vremenaKraj.map((v) => (
+              <option value="" disabled>{lang === "de" ? "Ende auswählen" : "Odaberi kraj"}</option>
+              {vremenaKraj.map((v) => ( 
                 <option key={v} value={v}>
                   {t.end}: {v}
                 </option>
@@ -566,6 +571,7 @@ export default function SatiPage() {
               onChange={(e) => setPauza(e.target.value)}
               style={styles.input}
             >
+              <option value="" disabled>{lang === "de" ? "Pause auswählen" : "Odaberi pauzu"}</option>
               <option value="0">{t.noBreak}</option>
               <option value="0.5">{t.breakLabel}: 0.5h</option>
               <option value="1">{t.breakLabel}: 1h</option>
@@ -585,7 +591,7 @@ export default function SatiPage() {
 
         <div style={styles.totalBox}>
           <div>
-            {t.currentEntry}: {calcHours()}h
+            {t.currentEntry}: {tipUnosa === "RAD" && (!pocetak || !kraj || pauza === "") ? "—" : `${calcHours()}h`}
           </div>
         </div>
 
