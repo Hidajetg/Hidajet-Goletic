@@ -11,7 +11,6 @@ import { matchOfferPosition, type CatalogItem, type OfferItem } from "../../../.
 import { extractCatalogMentions } from "../../../../../../lib/poslovodja/material-extraction";
 import { parseMaterialVoiceAnswer } from "../../../../../../lib/poslovodja/material-voice-answer";
 import { checkMaterialUnit } from "../../../../../../lib/poslovodja/material-unit-check";
-import { nextDialogueQuestion } from "../../../../../../lib/poslovodja/dialogue";
 import { suggestMaterialsForWork } from "../../../../../../lib/poslovodja/work-material";
 import { materialQuestionsForWork, workMaterialGroupIds, WORK_MATERIAL_GROUPS, type GroupedMaterial } from "../../../../../../lib/poslovodja/material-groups";
 import { ceramicMovementQuestions, reconcileCeramicStock, proposedAreaM2, productivityQuestions, type ProductivityKind, type ProductivityMeasurements, type CeramicMovement } from "../../../../../../lib/poslovodja/productivity-questions";
@@ -130,24 +129,29 @@ export default function PoslovodjaPage() {
   const relevantGroupIds = workMaterialGroupIds(workDescription);
   const materialQuestions = materialQuestionsForWork(workDescription, context?.materials || [], [], [...skippedMaterialIds, ...reviewedMaterials.map(item => item.id)]);
   const unitCheck = materialQuestions.length > 0 && spokenMaterialUnit ? checkMaterialUnit(spokenMaterialUnit, materialQuestions[0].unit) : null;
-  const nextQuestion = nextDialogueQuestion({ language: lang, kind: workKind, measurements, ceramicWork, movement });
   const index = stages.indexOf(stage);
   const texts = labels[lang] || labels.ba;
   const questions = prompts[lang] || prompts.ba;
   const t = ui[lang] || ui.ba;
+  // Voice conversations are open-ended; do not show the manual form's next
+  // required field as a new question while the worker is still describing work.
   const firstQuestion: Record<string, string> = {
-    ba: "Što želiš unijeti u produktivnost?",
-    de: "Was möchtest du zur Produktivität eintragen?",
-    uz: "Mahsuldorlikka nimani kiritmoqchisiz?",
-    cz: "Co chcete zapsat do produktivity?",
-    en: "What would you like to record for productivity?",
+    ba: "Ispričaj mi svojim riječima šta si danas radio. Slušam.",
+    de: "Erzähl mir einfach, was du heute gearbeitet hast. Ich höre zu.",
+    uz: "Bugun nima ish qilganingizni aytib bering. Men tinglayapman.",
+    cz: "Povězte mi, co jste dnes dělal. Poslouchám.",
+    en: "Tell me what you worked on today. I'm listening.",
   };
-  const blankProductivity = stage === "productivity" && !answers.productivity.trim() &&
-    !measurements.workName?.trim() && !measurements.lengthM && !measurements.areaM2;
-  const voicePrompt = blankProductivity ? firstQuestion[lang] || firstQuestion.ba
-    : stage === "material" && materialQuestions.length > 0
-    ? lang === "de" ? materialQuestions[0].promptDe : materialQuestions[0].promptBa
-    : stage === "productivity" && nextQuestion ? nextQuestion.prompt : questions[index];
+  const listeningPrompt: Record<string, string> = {
+    ba: "Slobodno nastavi. Pitat ću samo ako nešto važno nedostaje.",
+    de: "Erzähl gern weiter. Ich frage nur, wenn eine wichtige Angabe fehlt.",
+    uz: "Davom etavering. Faqat muhim maʼlumot yetishmasa so‘rayman.",
+    cz: "Pokračujte. Zeptám se jen tehdy, když bude chybět důležitý údaj.",
+    en: "Please continue. I'll only ask if something important is missing.",
+  };
+  const voicePrompt = answers[stage].trim()
+    ? listeningPrompt[lang] || listeningPrompt.ba
+    : stage === "productivity" ? firstQuestion[lang] || firstQuestion.ba : questions[index];
   return (
     <main className={styles.shell}>
       <header className={styles.top}>
