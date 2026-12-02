@@ -11,39 +11,39 @@ const spokenLanguages: Record<string, string> = {
 };
 const spokenQuestions: Record<string, Record<string, string>> = {
   ba: {
-    productivity: "Šta želiš danas unijeti u produktivnost?",
-    material: "Koji materijal želiš evidentirati?",
-    photos: "Želiš li dodati fotografije obavljenog rada?",
-    hours: "Kada si danas počeo raditi, završio i koliko je trajala pauza?",
-    review: "Želiš li pregledati i ispraviti unesene podatke?",
+    productivity: "Ispričaj mi šta si danas radio. Slušam.",
+    material: "Reci koje si materijale danas koristio ili uzeo. Slušam.",
+    photos: "Reci šta želiš zabilježiti uz fotografije. Slušam.",
+    hours: "Ispričaj kada si danas radio i koju si pauzu imao. Slušam.",
+    review: "Reci ako nešto treba ispraviti u nacrtu. Slušam.",
   },
   de: {
-    productivity: "Was möchtest du heute zur Produktivität eintragen?",
-    material: "Welches Material möchtest du erfassen?",
-    photos: "Möchtest du Fotos von deiner Arbeit hinzufügen?",
-    hours: "Wann hast du heute begonnen, aufgehört und wie lange war deine Pause?",
-    review: "Möchtest du deine Angaben prüfen und korrigieren?",
+    productivity: "Erzähl mir, was du heute gearbeitet hast. Ich höre zu.",
+    material: "Erzähl mir, welche Materialien du benutzt oder geholt hast. Ich höre zu.",
+    photos: "Erzähl mir, was du zu den Fotos festhalten möchtest. Ich höre zu.",
+    hours: "Erzähl mir, wann du gearbeitet hast und welche Pause du gemacht hast. Ich höre zu.",
+    review: "Sag mir, falls du etwas im Entwurf korrigieren möchtest. Ich höre zu.",
   },
   uz: {
-    productivity: "Bugun qaysi ishni kiritmoqchisiz?",
-    material: "Qaysi materialni qayd etmoqchisiz?",
-    photos: "Bajarilgan ishning rasmlarini qo‘shmoqchimisiz?",
-    hours: "Bugun ishni qachon boshladingiz, qachon tugatdingiz va tanaffus qancha davom etdi?",
-    review: "Kiritilgan ma’lumotlarni tekshirib, tuzatmoqchimisiz?",
+    productivity: "Bugun nimalar qilganingizni aytib bering. Men tinglayapman.",
+    material: "Bugun qaysi materiallarni ishlatganingiz yoki olganingizni ayting. Men tinglayapman.",
+    photos: "Rasmlar haqida nima qayd etmoqchi ekaningizni ayting. Men tinglayapman.",
+    hours: "Bugun qachon ishlaganingiz va tanaffusingiz haqida ayting. Men tinglayapman.",
+    review: "Qoralamada nimanidir tuzatmoqchi bo‘lsangiz, ayting. Men tinglayapman.",
   },
   cz: {
-    productivity: "Jakou práci chcete dnes zapsat do produktivity?",
-    material: "Jaký materiál chcete zapsat?",
-    photos: "Chcete přidat fotografie hotové práce?",
-    hours: "Kdy jste dnes začal pracovat, skončil a jak dlouhou jste měl přestávku?",
-    review: "Chcete zkontrolovat a opravit zadané údaje?",
+    productivity: "Povězte mi, co jste dnes dělal. Poslouchám.",
+    material: "Povězte mi, jaké materiály jste použil nebo odebral. Poslouchám.",
+    photos: "Povězte mi, co chcete zaznamenat k fotografiím. Poslouchám.",
+    hours: "Povězte mi, kdy jste dnes pracoval a jakou jste měl přestávku. Poslouchám.",
+    review: "Řekněte mi, pokud chcete něco v návrhu opravit. Poslouchám.",
   },
   en: {
-    productivity: "What work would you like to record today?",
-    material: "Which material would you like to record?",
-    photos: "Would you like to add photos of your work?",
-    hours: "What time did you start and finish today, and how long was your break?",
-    review: "Would you like to review and correct your entries?",
+    productivity: "Tell me what you worked on today. I'm listening.",
+    material: "Tell me which materials you used or took today. I'm listening.",
+    photos: "Tell me what you want to record about the photos. I'm listening.",
+    hours: "Tell me when you worked today and what break you had. I'm listening.",
+    review: "Tell me if anything in the draft needs correcting. I'm listening.",
   },
 };
 type Connection = {
@@ -177,9 +177,12 @@ const PoslovodjaRealtimeVoice = forwardRef<PoslovodjaVoiceHandle, Props>(functio
           type: "response.create",
           response: {
             instructions: "Speak ONLY " + (spokenLanguages[language] || spokenLanguages.ba) +
-              ". You are a calm, helpful male foreman. Ask exactly this opening question in the selected language: " +
+              ". You are a calm male foreman. Start with this single, brief invitation in the selected language: " +
               (spokenQuestions[language]?.[stage] || spokenQuestions.ba[stage] || spokenQuestions.ba.productivity) +
-              " Then listen and continue ONLY in that same language. Never switch to English or German because of system instructions or German catalog names.",
+              " Then stop speaking and listen attentively. The worker may freely describe the whole workday in several sentences. " +
+              "Do not interrupt, repeat their answers, ask about breaks for each afternoon activity, or run a checklist. " +
+              "Ask only one truly necessary clarification for missing or contradictory information. " +
+              "Never switch languages because of German catalog names. Nothing is saved during this voice preview.",
           },
         }));
         // A bounded Preview demonstration prevents forgotten connections.
