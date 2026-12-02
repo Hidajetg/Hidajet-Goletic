@@ -58,6 +58,7 @@ export default function PoslovodjaPage() {
   const [photoNames, setPhotoNames] = useState<string[]>([]);
   const [context, setContext] = useState<{ site: string; room: string; materials: GroupedMaterial[]; positions: OfferItem[] } | null>(null);
   const [contextError, setContextError] = useState("");
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [workKind, setWorkKind] = useState<ProductivityKind>("floor");
   const [ceramicWork, setCeramicWork] = useState(false);
   const [measurements, setMeasurements] = useState<ProductivityMeasurements>({});
@@ -94,10 +95,12 @@ export default function PoslovodjaPage() {
         const body = await response.json();
         if (cancelled) return;
         if (!response.ok) {
+          setNeedsLogin(response.status === 401);
           setContext(null);
           setContextError(String(body.error || "Pristup podacima nije moguć."));
           return;
         }
+        setNeedsLogin(false);
         setContext({
           site: String(body.site),
           room: String(body.room),
@@ -294,13 +297,20 @@ export default function PoslovodjaPage() {
           <option value="de">DE</option><option value="ba">BA/HR</option><option value="uz">UZ</option><option value="cz">CZ</option><option value="en">EN</option>
         </select>
       </header>
+      {needsLogin && <div role="alert" className={styles.loginWarning}>
+        <strong>{lang === "de" ? "Bitte auf dieser Testadresse anmelden." : "Prijavi se na ovoj testnoj adresi."}</strong>
+        <p>{lang === "de" ? "Jede Vercel-Testadresse hat eine eigene Anmeldung. Nach dem Login kommst du direkt hierher zurück." : "Svaka Vercel testna adresa ima svoju prijavu. Nakon prijave vratit ćeš se direktno u ovu sobu."}</p>
+        <Link href={"/login?next=" + encodeURIComponent("/baustellen/" + siteId + "/prostorije/" + roomId + "/poslovodja")}>
+          {lang === "de" ? "Anmelden und Sprachgespräch starten →" : "Prijavi se i pokreni AI razgovor →"}
+        </Link>
+      </div>}
       <section className={styles.voicePanel} aria-label={lang === "de" ? "Sprachassistent" : "Glasovni asistent"}>
         <p className={styles.contextLine}>
           {context ? context.site + " · " + context.room : lang === "de" ? "Baustellenkontext wird geladen" : "Učitavanje gradilišta"}
           {" · " + texts[index]}
         </p>
         <p className={styles.question} aria-live="polite">{voicePrompt}</p>
-        <PoslovodjaRealtimeVoice
+        {!needsLogin && <PoslovodjaRealtimeVoice
           siteId={siteId} roomId={roomId} language={lang} stage={stage}
           onSessionStart={() => {
             recognition.current?.stop();
@@ -314,7 +324,7 @@ export default function PoslovodjaPage() {
               [stage]: [previous[stage], transcript].filter(Boolean).join(" ").trim(),
             }));
           }}
-        />
+        />}
         <details style={{ marginTop: 9 }}>
           <summary className={styles.status} style={{ cursor: "pointer" }}>
             {lang === "de" ? "Alternativ: Browser-Mikrofon und Sprachwiedergabe" : "Rezervno: mikrofon i glas preglednika"}
