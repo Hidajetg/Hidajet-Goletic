@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
+import { readAppLanguage, saveAppLanguage, normalizeAppLanguage } from "../../../../../lib/language";
 import PoslovodjaRealtimeVoice from "./realtime-voice";
 import { selectMaleVoice } from "../../../../../../lib/poslovodja/voice";
 import { mapGroupedMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../../lib/poslovodja/adapters";
@@ -77,8 +78,8 @@ export default function PoslovodjaPage() {
   const lastSpokenPrompt = useRef("");
   const greetedOnEntry = useRef(false);
   useEffect(() => {
-    const saved = localStorage.getItem("lang") || "ba";
-    setLang(labels[saved] ? saved : "ba");
+    // Same language setting as the main app and login, not a separate Poslovodja default.
+    setLang(readAppLanguage("de"));
     setLangLoaded(true);
     return () => recognition.current?.stop();
   }, []);
@@ -287,11 +288,11 @@ export default function PoslovodjaPage() {
         <Link href={"/baustellen/" + siteId + "/prostorije/" + roomId}>← {t.back}</Link>
         <div className={styles.brand}><span className={styles.brandAvatar} aria-hidden="true">👷‍♂️</span><div><strong>Poslovođa</strong><small>{t.test}</small></div></div>
         <select className={styles.lang} aria-label="Sprache / Jezik" value={lang} onChange={(event) => {
-          const value = event.target.value;
+          const value = normalizeAppLanguage(event.target.value);
           recognition.current?.stop();
           setListening(false);
           if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-          setLang(value); localStorage.setItem("lang", value);
+          setLang(value); saveAppLanguage(value);
           setVoiceError(""); setMicError(""); lastSpokenPrompt.current = "";
         }}>
           <option value="de">DE</option><option value="ba">BA/HR</option><option value="uz">UZ</option><option value="cz">CZ</option><option value="en">EN</option>
