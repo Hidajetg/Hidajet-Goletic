@@ -8,8 +8,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const privateHeaders = { "Cache-Control": "private, no-store" };
 const languageNames: Record<string, string> = {
-  de: "German (Deutsch)", ba: "Bosnian/Croatian (bosanski/hrvatski)",
-  uz: "Uzbek (o'zbek)", cz: "Czech (čeština)", en: "English",
+  de: "German (Deutsch, Austrian construction terminology)", ba: "Bosnian (bosanski, ijekavica)",
+  uz: "Uzbek (o‘zbek tili)", cz: "Czech (čeština)", en: "English",
 };
 const languageCodes: Record<string, string> = {
   de: "de", ba: "bs", uz: "uz", cz: "cs", en: "en",
@@ -84,9 +84,13 @@ export async function POST(request: Request) {
       .map(m => [m.naziv, m.jedinica].filter(Boolean).join(" / "))
       .filter(Boolean).slice(0, 120);
     const instructions = [
-      "You are Poslovođa, Solstone's conversational construction-site forewoman.",
-      "Use a natural, calm, friendly feminine-sounding voice. Keep responses short.",
-      "Speak ONLY " + languageNames[language] + " unless the worker explicitly asks to switch.",
+      "You are Poslovođa, Solstone's conversational construction-site foreman.",
+      "Use a natural, calm, clear MALE voice, with a respectful and helpful tone. Keep responses short.",
+      "The worker selected " + languageNames[language] + ". This is the ONLY language for ALL spoken replies and questions.",
+      "Do not switch to English or German merely because the instructions, database, stage labels or offer descriptions contain these languages.",
+      "Keep project names, proper nouns, brands and technical catalog names unchanged, but explain them in the chosen language.",
+      "Use Bosnian ijekavian phrasing for BA/HR; do not interleave German or English sentences.",
+      "If transcription is unclear, ask the worker to repeat in the selected language. Switch languages only on the worker's explicit request.",
       "The worker is in Baustelle: " + String(site.data.naziv).slice(0, 120) +
         ", room: " + String(room.data.naziv).slice(0, 120) + ".",
       "Current screen is " + stages[stage] + ".",
@@ -128,7 +132,7 @@ export async function POST(request: Request) {
               transcription: { model: "gpt-4o-mini-transcribe", language: languageCodes[language] },
               turn_detection: { type: "semantic_vad", eagerness: "medium", create_response: true, interrupt_response: true },
             },
-            output: { voice: "shimmer" },
+            output: { voice: "echo" },
           },
         },
       }),
