@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./page.module.css";
+import PoslovodjaRealtimeVoice from "./realtime-voice";
 import { selectFemaleVoice } from "../../../../../../lib/poslovodja/voice";
 import { mapGroupedMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../../lib/poslovodja/adapters";
 import { matchOfferPosition, type CatalogItem, type OfferItem } from "../../../../../../lib/poslovodja/catalog";
@@ -299,6 +300,25 @@ export default function PoslovodjaPage() {
           {" · " + texts[index]}
         </p>
         <p className={styles.question} aria-live="polite">{voicePrompt}</p>
+        <PoslovodjaRealtimeVoice
+          siteId={siteId} roomId={roomId} language={lang} stage={stage}
+          onSessionStart={() => {
+            recognition.current?.stop();
+            setListening(false);
+            if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+            setVoiceOn(false);
+          }}
+          onWorkerTranscript={(transcript) => {
+            setAnswers(previous => ({
+              ...previous,
+              [stage]: [previous[stage], transcript].filter(Boolean).join(" ").trim(),
+            }));
+          }}
+        />
+        <details style={{ marginTop: 9 }}>
+          <summary className={styles.status} style={{ cursor: "pointer" }}>
+            {lang === "de" ? "Alternativ: Browser-Mikrofon und Sprachwiedergabe" : "Rezervno: mikrofon i glas preglednika"}
+          </summary>
         <div className={styles.actions}>
           <button type="button" className={listening ? styles.micActive : styles.mic} onClick={listen} aria-pressed={listening}>
             {listening ? "■ " + t.stop : "🎙 " + (lang === "de" ? "Sprechen" : t.microphone)}
@@ -327,6 +347,7 @@ export default function PoslovodjaPage() {
           : lang === "de" ? "Mikrofon antippen und sprechen oder unten schreiben." : "Dodirni mikrofon i govori ili napiši odgovor."}</p>
         {micError && <p className={styles.warning} role="alert">{micError}</p>}
         {voiceError && <p className={styles.warning} role="alert">{voiceError}</p>}
+        </details>
         {contextError && <p className={styles.warning} role="alert">{contextError}</p>}
         <textarea aria-label={texts[index]} value={answers[stage]} onChange={(event) => setAnswers(old => ({ ...old, [stage]: event.target.value }))} rows={2}
           placeholder={lang === "de" ? "Antwort hier schreiben…" : "Odgovor možeš napisati ovdje…"} />
