@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import styles from "./page.module.css";
 
+export type PoslovodjaVoiceHandle = { toggle: () => void };
 type Status = "idle" | "connecting" | "active";
 
 const spokenLanguages: Record<string, string> = {
@@ -61,9 +62,9 @@ type Props = {
   onSessionStart?: () => void;
 };
 
-export default function PoslovodjaRealtimeVoice({
+const PoslovodjaRealtimeVoice = forwardRef<PoslovodjaVoiceHandle, Props>(function PoslovodjaRealtimeVoice({
   siteId, roomId, language, stage, onWorkerTranscript, onSessionStart,
-}: Props) {
+}, ref) {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
   const [workerText, setWorkerText] = useState("");
@@ -218,8 +219,13 @@ export default function PoslovodjaRealtimeVoice({
     }
   }
 
+  useImperativeHandle(ref, () => ({ toggle: () => {
+    if (connection.current) disconnect();
+    else if (!connecting.current) void connect();
+  } }));
+
   return (
-    <div style={{ border: "1px solid #edcb9b", borderRadius: 12, padding: 10, background: "#fff" }}>
+    <div className={styles.voiceControl}>
       <div className={styles.actions}>
         <button type="button" className={status === "active" ? styles.micActive : styles.mic}
           disabled={status === "connecting"}
@@ -248,4 +254,5 @@ export default function PoslovodjaRealtimeVoice({
       {error && <p className={styles.warning} role="alert">{error}</p>}
     </div>
   );
-}
+});
+export default PoslovodjaRealtimeVoice;
