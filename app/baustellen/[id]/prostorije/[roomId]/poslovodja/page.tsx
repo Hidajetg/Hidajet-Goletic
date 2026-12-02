@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import styles from "./page.module.css";
 import { selectFemaleVoice } from "../../../../../../lib/poslovodja/voice";
 import { mapGroupedMaterials, mapExistingOfferWorkPlans, type ExistingMaterial, type ExistingOfferWorkPlan } from "../../../../../../lib/poslovodja/adapters";
 import { matchOfferPosition, type CatalogItem, type OfferItem } from "../../../../../../lib/poslovodja/catalog";
@@ -31,7 +32,7 @@ const prompts: Record<string, string[]> = {
   cz: ["Co jsi dnes dělal a jak dlouho?", "Jaký materiál jsi vzal a spotřeboval?", "Máš fotografie práce?", "Kdy jsi začal, skončil a měl přestávku?", "Před potvrzením zkontroluj odpovědi."],
 };
 type RecognitionResult = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
-type Recognition = { lang: string; onresult: ((event: RecognitionResult) => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void };
+type Recognition = { lang: string; onresult: ((event: RecognitionResult) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null; start: () => void; stop: () => void };
 type RecognitionWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 const speechLang: Record<string, string> = { ba: "bs-BA", de: "de-AT", uz: "uz-UZ", en: "en-GB", cz: "cs-CZ" };
 const ui: Record<string, { back: string; test: string; microphone: string; stop: string; next: string; edit: string; unavailable: string; preview: string; confirm: string }> = {
@@ -51,6 +52,8 @@ export default function PoslovodjaPage() {
   const [listening, setListening] = useState(false);
   const [voiceOn, setVoiceOn] = useState(false);
   const [voiceError, setVoiceError] = useState("");
+  const [micError, setMicError] = useState("");
+  const [langLoaded, setLangLoaded] = useState(false);
   const [photoNames, setPhotoNames] = useState<string[]>([]);
   const [context, setContext] = useState<{ site: string; room: string; materials: GroupedMaterial[]; positions: OfferItem[] } | null>(null);
   const [contextError, setContextError] = useState("");
@@ -70,9 +73,11 @@ export default function PoslovodjaPage() {
   const [areaApproved, setAreaApproved] = useState(false);
   const recognition = useRef<Recognition | null>(null);
   const lastSpokenPrompt = useRef("");
+  const greetedOnEntry = useRef(false);
   useEffect(() => {
     const saved = localStorage.getItem("lang") || "ba";
     setLang(labels[saved] ? saved : "ba");
+    setLangLoaded(true);
     return () => recognition.current?.stop();
   }, []);
   useEffect(() => {
@@ -141,7 +146,11 @@ export default function PoslovodjaPage() {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     const w = window as RecognitionWindow;
     const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!Ctor) return;
+    if (!Ctor) {
+      setMicError(lang === "de" ? "Spracherkennung wird in diesem Browser nicht unterstützt. Nutze das Textfeld oder einen anderen Browser." : "Preglednik ne podržava prepoznavanje govora. Koristi tekst ili drugi preglednik.");
+      return;
+    }
+    setMicError("");
     if (listening) { recognition.current?.stop(); setListening(false); return; }
     const rec = new Ctor();
     rec.lang = speechLang[lang] || "bs-BA";
@@ -193,14 +202,40 @@ export default function PoslovodjaPage() {
       }
       setListening(false);
     };
-    rec.onerror = () => setListening(false);
+    rec.onerror = (event) => {
+      setListening(false);
+      const problems: Record<string, { de: string; ba: string }> = {
+        "not-allowed": { de: "Mikrofon ist gesperrt. Erlaube den Mikrofonzugriff in den Browser-Einstellungen.", ba: "Mikrofon je blokiran. Dopusti pristup mikrofonu u postavkama preglednika." },
+        "service-not-allowed": { de: "Spracherkennungsdienst ist nicht verfügbar.", ba: "Usluga prepoznavanja govora nije dostupna." },
+        "audio-capture": { de: "Kein Mikrofon gefunden oder Mikrofon ist belegt.", ba: "Mikrofon nije pronađen ili je zauzet." },
+        "no-speech": { de: "Keine Sprache erkannt. Bitte erneut versuchen.", ba: "Govor nije prepoznat. Pokušaj ponovo." },
+        "network": { de: "Netzwerkfehler bei der Spracherkennung.", ba: "Mrežna greška pri prepoznavanju govora." },
+        "language-not-supported": { de: "Die ausgewählte Sprache wird auf diesem Gerät nicht unterstützt.", ba: "Odabrani jezik nije podržan na ovom uređaju." },
+      };
+      const entry = problems[event.error] || { de: "Mikrofonfehler: " + event.error, ba: "Greška mikrofona: " + event.error };
+      setMicError(lang === "de" ? entry.de : entry.ba);
+    };
+    rec.onend = () => setListening(false);
     recognition.current = rec;
-    try { rec.start(); setListening(true); } catch { setListening(false); }
+    try { rec.start(); setListening(true); } catch {
+      setListening(false);
+      setMicError(lang === "de" ? "Mikrofon konnte nicht gestartet werden." : "Mikrofon se nije mogao pokrenuti.");
+    }
   }
   const texts = labels[lang] || labels.ba;
   const questions = prompts[lang] || prompts.ba;
   const t = ui[lang] || ui.ba;
-  const voicePrompt = stage === "material" && materialQuestions.length > 0
+  const firstQuestion: Record<string, string> = {
+    ba: "Što želiš unijeti u produktivnost?",
+    de: "Was möchtest du zur Produktivität eintragen?",
+    uz: "Mahsuldorlikka nimani kiritmoqchisiz?",
+    cz: "Co chcete zapsat do produktivity?",
+    en: "What would you like to record for productivity?",
+  };
+  const blankProductivity = stage === "productivity" && !answers.productivity.trim() &&
+    !measurements.workName?.trim() && !measurements.lengthM && !measurements.areaM2;
+  const voicePrompt = blankProductivity ? firstQuestion[lang] || firstQuestion.ba
+    : stage === "material" && materialQuestions.length > 0
     ? lang === "de" ? materialQuestions[0].promptDe : materialQuestions[0].promptBa
     : stage === "productivity" && nextQuestion ? nextQuestion.prompt : questions[index];
   const speakText = useCallback((message: string): boolean => {
@@ -229,42 +264,74 @@ export default function PoslovodjaPage() {
   }, [voiceOn, listening, voicePrompt, lang, stage, speakText]);
   useEffect(() => () => { if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel(); }, []);
   return (
-    <main style={{ maxWidth: 660, margin: "0 auto", padding: 20, fontFamily: "Arial, sans-serif" }}>
-      <Link href={`/baustellen/${siteId}/prostorije/${roomId}`}>← {t.back}</Link>
-      <header style={{ textAlign: "center", margin: "24px 0" }}>
-        <div aria-hidden="true" style={{ fontSize: 52 }}>👷</div>
-        <h1 style={{ color: "#d97706", margin: 4 }}>Poslovođa</h1>
-        <p style={{ color: "#777" }}>{t.test}</p>
+    <main className={styles.shell}>
+      <header className={styles.top}>
+        <Link href={"/baustellen/" + siteId + "/prostorije/" + roomId}>← {t.back}</Link>
+        <div className={styles.brand}><span className={styles.brandAvatar} aria-hidden="true">👷‍♀️</span><div><strong>Poslovođa</strong><small>{t.test}</small></div></div>
+        <select className={styles.lang} aria-label="Sprache / Jezik" value={lang} onChange={(event) => {
+          const value = event.target.value;
+          recognition.current?.stop();
+          setListening(false);
+          if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+          setLang(value); localStorage.setItem("lang", value);
+          setVoiceError(""); setMicError(""); lastSpokenPrompt.current = "";
+        }}>
+          <option value="de">DE</option><option value="ba">BA/HR</option><option value="uz">UZ</option><option value="cz">CZ</option><option value="en">EN</option>
+        </select>
       </header>
-      {context && <section style={{ padding: 12, marginBottom: 16, border: "1px solid #ddd", borderRadius: 8 }}><strong>{context.site} · {context.room}</strong><p style={{ fontSize: 13 }}>{context.positions.length} {lang === "de" ? "Angebotspositionen" : "pozicija iz ponude"} · {context.materials.length} {lang === "de" ? "Katalogartikel" : "artikala u katalogu"}</p>{stage === "productivity" && answers.productivity.trim() && (() => { const m = matchOfferPosition(answers.productivity, context.positions); return <p style={{ fontSize: 13 }}>{m.status === "matched" ? `✓ ${m.item.titleDe}` : m.status === "ambiguous" ? `? ${m.candidates.map(x => x.titleDe).join(" / ")}` : "Nije pronađena pouzdana pozicija / Keine sichere Position gefunden"}</p>; })()}{stage === "material" && answers.material.trim() && (() => { const result = extractCatalogMentions(answers.material, context.materials); return <div style={{ fontSize: 13 }}><strong>{lang === "de" ? "Erkannte Materialien (unbestätigt)" : "Prepoznati materijali (nepotvrđeno)"}</strong>{result.mentions.map(m => <p key={String(m.item.id)}>✓ {m.item.name} — {m.quantity ?? "?"} {m.spokenUnit || m.item.unit || ""}</p>)}{result.ambiguous.length > 0 && <p>⚠ {lang === "de" ? "Mehrdeutige Artikel – bitte klären" : "Nejasni artikli – potrebno pojašnjenje"}</p>}{result.mentions.length === 0 && <p>{lang === "de" ? "Kein eindeutiger Katalogtreffer" : "Nema pouzdano prepoznatog artikla"}</p>}<small>{lang === "de" ? "Mengen und Einheiten müssen vor Speicherung bestätigt werden." : "Količine i jedinice moraju se provjeriti prije spremanja."}</small></div>; })()}</section>}
-      {contextError && <p role="alert">{contextError}</p>}
-      <nav aria-label="Koraci" style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 24 }}>
-        {stages.map((s, i) => <button key={s} onClick={() => { recognition.current?.stop(); setListening(false); setStage(s); }} style={{ border: "1px solid #ccc", borderRadius: 16, padding: "8px 10px", background: s === stage ? "#fbbf24" : "#fff" }}>{i + 1}. {texts[i]}</button>)}
-      </nav>
-      {stage !== "review" ? <>
-        <h2>{texts[index]}</h2>
-        <p>{questions[index]}</p>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 14 }}>
+      <section className={styles.voicePanel} aria-label={lang === "de" ? "Sprachassistent" : "Glasovni asistent"}>
+        <p className={styles.contextLine}>
+          {context ? context.site + " · " + context.room : lang === "de" ? "Baustellenkontext wird geladen" : "Učitavanje gradilišta"}
+          {" · " + texts[index]}
+        </p>
+        <p className={styles.question} aria-live="polite">{voicePrompt}</p>
+        <div className={styles.actions}>
+          <button type="button" className={listening ? styles.micActive : styles.mic} onClick={listen} aria-pressed={listening}>
+            {listening ? "■ " + t.stop : "🎙 " + (lang === "de" ? "Sprechen" : t.microphone)}
+          </button>
           <button type="button" onClick={() => {
             if (voiceOn) {
               setVoiceOn(false);
               window.speechSynthesis?.cancel();
               lastSpokenPrompt.current = "";
-            } else {
-              if (!speakText(voicePrompt)) {
-                setVoiceError(lang === "de" ? "Keine passende Frauenstimme auf diesem Gerät gefunden." : "Na uređaju nije pronađen odgovarajući ženski glas.");
-                return;
-              }
-              setVoiceError("");
-              lastSpokenPrompt.current = lang + ":" + stage + ":" + voicePrompt;
-              setVoiceOn(true);
+              return;
             }
-          }} style={{ padding: "9px 14px", borderRadius: 8, border: "1px solid #d97706" }}>
-            {voiceOn ? (lang === "de" ? "🔇 Stimme ausschalten" : "🔇 Isključi glas") : (lang === "de" ? "🔊 Stimme einschalten" : "🔊 Uključi glas")}
-          </button>
-          {voiceOn && <button type="button" onClick={() => { lastSpokenPrompt.current = lang + ":" + stage + ":" + voicePrompt; if (!speakText(voicePrompt)) setVoiceError(lang === "de" ? "Keine passende Frauenstimme auf diesem Gerät gefunden." : "Na uređaju nije pronađen odgovarajući ženski glas."); }} style={{ padding: "9px 14px", borderRadius: 8, border: "1px solid #ddd" }}>{lang === "de" ? "↻ Frage wiederholen" : "↻ Ponovi pitanje"}</button>}
+            if (!speakText(voicePrompt)) {
+              setVoiceError(lang === "de" ? "Keine passende Frauenstimme verfügbar. Für natürliche Sprache wird eine Echtzeit-KI-Verbindung benötigt." : "Nema odgovarajućeg ženskog glasa. Za prirodan razgovor potrebna je stvarna AI glasovna veza.");
+              return;
+            }
+            setVoiceError("");
+            lastSpokenPrompt.current = lang + ":" + stage + ":" + voicePrompt;
+            setVoiceOn(true);
+          }}>{voiceOn ? (lang === "de" ? "🔇 Ton aus" : "🔇 Isključi glas") : (lang === "de" ? "🔊 Ton ein" : "🔊 Uključi glas")}</button>
+          <button type="button" onClick={() => {
+            if (!speakText(voicePrompt)) setVoiceError(lang === "de" ? "Sprachausgabe nicht verfügbar." : "Izgovaranje nije dostupno.");
+          }}>{lang === "de" ? "↻ Wiederholen" : "↻ Ponovi"}</button>
         </div>
-        {voiceError && <p role="alert">{voiceError}</p>}
+        <p className={styles.status} aria-live="polite">{listening
+          ? (lang === "de" ? "● Ich höre zu..." : "● Slušam...")
+          : lang === "de" ? "Mikrofon antippen und sprechen oder unten schreiben." : "Dodirni mikrofon i govori ili napiši odgovor."}</p>
+        {micError && <p className={styles.warning} role="alert">{micError}</p>}
+        {voiceError && <p className={styles.warning} role="alert">{voiceError}</p>}
+        {contextError && <p className={styles.warning} role="alert">{contextError}</p>}
+        <textarea aria-label={texts[index]} value={answers[stage]} onChange={(event) => setAnswers(old => ({ ...old, [stage]: event.target.value }))} rows={2}
+          placeholder={lang === "de" ? "Antwort hier schreiben…" : "Odgovor možeš napisati ovdje…"} />
+      </section>
+      <nav className={styles.steps} aria-label={lang === "de" ? "Bereiche" : "Područja"}>
+        {stages.map((s, i) => <button key={s} type="button" className={s === stage ? styles.selected + " " + styles.step : styles.step}
+          onClick={() => { recognition.current?.stop(); setListening(false); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); setStage(s); }}>
+          {texts[i]}
+        </button>)}
+      </nav>
+      <details className={styles.details}>
+        <summary>{lang === "de" ? "Details und manuelle Eingabe öffnen" : "Otvori detalje i ručni unos"}</summary>
+        {context && <p className={styles.status}>
+          {context.positions.length} {lang === "de" ? "Angebotspositionen" : "pozicija iz ponude"}
+          {" · "}{context.materials.length} {lang === "de" ? "Katalogartikel" : "artikala iz kataloga"}
+        </p>}
+      {stage !== "review" ? <>
+        <h2>{texts[index]}</h2>
+        <p>{questions[index]}</p>
         {nextQuestion && (stage === "productivity" || stage === "material") && <aside aria-live="polite" style={{ background: "#fff7ed", padding: 14, borderRadius: 10, marginBottom: 14 }}><strong>👷 {lang === "de" ? "Nächste Frage" : lang === "en" ? "Next question" : "Sljedeće pitanje"}</strong><p>{nextQuestion.prompt}</p>{nextQuestion.category !== stage && <button type="button" onClick={() => setStage(nextQuestion.category)}>{lang === "de" ? "Zur Frage" : "Idi na pitanje"}</button>}</aside>}
         {stage === "productivity" && <section style={{ padding: 14, marginBottom: 14, border: "1px solid #ddd", borderRadius: 10 }}><label>{lang === "de" ? "Art der Arbeit" : "Vrsta posla"} <select value={workKind} onChange={e => setWorkKind(e.target.value as ProductivityKind)}><option value="floor">Pod / Boden m²</option><option value="wall">Zid / Wand m²</option><option value="linear">Dužni metri / Laufmeter</option><option value="free">Slobodni unos / Freie Eingabe</option></select></label><p style={{ fontSize: 13, color: "#92400e" }}>{lang === "de" ? `Abrechnungsart: ${projectM2 ? "m²" : billingMode === "position" ? "Angebotspositionen" : billingStatus === "ready" ? "nicht festgelegt" : "nicht verfügbar"}` : `Način obračuna: ${projectM2 ? "m²" : billingMode === "position" ? "prema pozicijama iz ponude" : billingStatus === "ready" ? "nije određen" : "postavka nije dostupna"}` }</p><p><label><input type="checkbox" checked={ceramicWork} onChange={e => setCeramicWork(e.target.checked)} /> {lang === "de" ? "Keramik / Fliesen" : "Keramika / pločice"}</label></p>{productivityQuestions(workKind, measurements, ceramicWork, projectM2).map(key => <label key={key} style={{ display: "block", marginTop: 10 }}>{({wall_orientation:"Koji zid gledano od vrata? / Welche Wand vom Eingang?",work_name:"Naziv posla / Arbeitsbezeichnung",unit:"Jedinica / Einheit",floor_length:"Dužina poda (m) / Bodenlänge",floor_width:"Širina poda (m) / Bodenbreite",wall_length:"Dužina zida (m) / Wandlänge",wall_height:"Visina zida (m) / Wandhöhe",area:"Površina (m²) / Fläche",linear_metres:"Dužni metri / Laufmeter",duration:"Trajanje (min) / Dauer",ceramic_name:"Naziv keramike (upiši Ne znam ako nije poznat) / Fliesenname",ceramic_format:"Format keramike (npr. 60x120) / Fliesenformat"} as Record<string,string>)[key]}<input style={{ display: "block", width: "100%", padding: 9, boxSizing: "border-box" }} type={["floor_length","floor_width","wall_length","wall_height","area","linear_metres","duration"].includes(key) ? "number" : "text"} min="0" step="any" value={key === "floor_length" || key === "wall_length" ? measurements.lengthM ?? "" : key === "floor_width" ? measurements.widthM ?? "" : key === "wall_height" ? measurements.heightM ?? "" : key === "area" ? measurements.areaM2 ?? "" : key === "linear_metres" ? measurements.linearM ?? "" : key === "duration" ? measurements.durationMinutes ?? "" : key === "wall_orientation" ? measurements.wallOrientation ?? "" : key === "ceramic_name" ? measurements.ceramicName ?? "" : key === "ceramic_format" ? measurements.ceramicFormat ?? "" : key === "work_name" ? measurements.workName ?? "" : key === "unit" ? measurements.unit ?? "" : ""} onChange={e => { setAreaApproved(false); const field = ({floor_length:"lengthM",wall_length:"lengthM",floor_width:"widthM",wall_height:"heightM",area:"areaM2",linear_metres:"linearM",duration:"durationMinutes",wall_orientation:"wallOrientation",ceramic_name:"ceramicName",ceramic_format:"ceramicFormat",work_name:"workName",unit:"unit"} as Record<string, keyof ProductivityMeasurements>)[key]; if(field) setMeasurements(old => ({...old,[field]:["ceramicName","ceramicFormat","workName","unit","wallOrientation"].includes(field) ? e.target.value : e.target.value === "" ? null : Number(e.target.value)})); }} /></label>)}</section>}
         {stage === "material" && relevantGroupIds.length > 0 && <aside style={{ background: "#f8fafc", padding: 14, borderRadius: 10, marginBottom: 14 }}><strong>{lang === "de" ? "Materialgruppen zur Arbeit" : "Grupe materijala za ovaj posao"}</strong><p>{WORK_MATERIAL_GROUPS.filter(group => relevantGroupIds.includes(group.groupId)).map(group => group.label).join(", ")}</p>{materialQuestions.length > 0 && <><p>{lang === "de" ? materialQuestions[0].promptDe : materialQuestions[0].promptBa}</p><button type="button" onClick={() => {
@@ -286,9 +353,6 @@ export default function PoslovodjaPage() {
         {stage === "material" && workMaterialHint && <aside style={{ background: "#fff7ed", padding: 14, borderRadius: 10, marginBottom: 14 }}><strong>{lang === "de" ? "Material zur ausgeführten Arbeit" : "Materijal povezan s poslom"}</strong><p>{lang === "de" ? workMaterialHint.promptDe : workMaterialHint.promptBa}</p>{workMaterialHint.catalogSuggestions.length > 0 && <p style={{ fontSize: 13 }}>{lang === "de" ? "Mögliche Katalogartikel (nicht bestätigt): " : "Mogući artikli iz kataloga (nepotvrđeno): "}{workMaterialHint.catalogSuggestions.map(x => x.name).join(", ")}</p>}<small>{lang === "de" ? "Freiwillige Angabe; keine Menge wird automatisch gespeichert." : "Odgovor nije obavezan. Potrošnja se ne upisuje automatski."}</small></aside>}
         {stage === "material" && ceramicWork && <details style={{ marginBottom: 14 }}><summary>{lang === "de" ? "Kartons erfassen (nur bei Änderung)" : "Unos kartona (samo ako je bilo promjene)"}</summary><section style={{ padding: 14, marginBottom: 14, border: "1px solid #ddd", borderRadius: 10 }}><strong>{lang === "de" ? "Keramikbewegung (Kartons)" : "Kretanje keramike (kartoni)"}</strong>{(["takenCartons","consumedCartons","reservedOnSiteCartons","returnedToCompanyCartons"] as const).map(key => <label key={key} style={{ display: "block", marginTop: 10 }}>{({takenCartons:"Preuzeto / Übernommen",consumedCartons:"Potrošeno / Verbraucht",reservedOnSiteCartons:"Ostavljeno na gradilištu / Auf Baustelle",returnedToCompanyCartons:"Vraćeno u firmu / Zurückgegeben"} as const)[key]}<input type="number" min="0" step="any" value={movement[key] ?? ""} onChange={e => setMovement(old => ({...old,[key]:e.target.value === "" ? null : Number(e.target.value)}))} style={{ display: "block", width: "100%", padding: 9, boxSizing: "border-box" }} /></label>)}<label style={{ display: "block", marginTop: 10 }}>Početno stanje kartona / Anfangsbestand (ako je poznato)<input type="number" min="0" step="any" value={openingStock} onChange={e => setOpeningStock(e.target.value)} style={{ display: "block", width: "100%", padding: 9, boxSizing: "border-box" }} /></label>{reconcileCeramicStock(movement, openingStock.trim() === "" ? null : Number(openingStock)).status === "opening_unknown" && <p>⚠ {lang === "de" ? "Anfangsbestand unbekannt; Bestandsabgleich nicht möglich." : "Početno stanje nije poznato; nije moguće potvrditi stanje zaliha."}</p>}{reconcileCeramicStock(movement, openingStock.trim() === "" ? null : Number(openingStock)).status === "difference" && <p role="alert">⚠ {lang === "de" ? "Bestandsdifferenz" : "Razlika u zalihama"}: {reconcileCeramicStock(movement, Number(openingStock)).difference}</p>}{ceramicMovementQuestions(movement).length > 0 && <p style={{ fontSize: 13 }}>⚠ {lang === "de" ? "Angaben fehlen" : "Nedostaju podaci"}</p>}</section></details>}
         {stage === "productivity" && calculatedArea !== null && <section style={{ padding: 12, marginBottom: 12, border: "1px solid #d97706", borderRadius: 8 }}><p>{lang === "de" ? "Berechnete Fläche" : "Izračunata površina"}: <strong>{calculatedArea} m²</strong></p><label><input type="checkbox" checked={areaApproved} onChange={e => setAreaApproved(e.target.checked)} /> {lang === "de" ? "Ich bestätige diese Fläche" : "Potvrđujem ovu površinu"}</label></section>}
-        <textarea aria-label={texts[index]} value={answers[stage]} onChange={e => setAnswers(a => ({ ...a, [stage]: e.target.value }))} rows={6} style={{ width: "100%", boxSizing: "border-box", padding: 12, fontSize: 18, borderRadius: 8 }} />
-        <button type="button" onClick={listen} style={{ display: "block", marginTop: 12, padding: 14, width: "100%", borderRadius: 8, background: "#fbbf24", border: 0, fontSize: 18 }}>{listening ? `■ ${t.stop}` : `🎙 ${t.microphone}`}</button>
-        <p style={{ color: "#666", fontSize: 13 }}>{t.unavailable}</p>
         {stage === "photos" && <div style={{ marginTop: 16 }}><input aria-label={texts[2]} type="file" accept="image/*" multiple onChange={e => setPhotoNames(Array.from(e.target.files || []).map(f => f.name))} /><p>{photoNames.join(", ")}</p><small>{lang === "de" ? "Dateien werden noch nicht hochgeladen." : lang === "en" ? "Files are not uploaded in this preview." : lang === "cz" ? "Soubory se v náhledu nenahrávají." : lang === "uz" ? "Bu sinovda fayllar yuklanmaydi." : "Fotografije se u ovoj probnoj verziji ne učitavaju na server."}</small></div>}
       </> : <>
         <h2>{questions[4]}</h2>
@@ -300,6 +364,7 @@ export default function PoslovodjaPage() {
         <button disabled={index === 0} onClick={() => setStage(stages[index - 1])}>←</button>
         <button disabled={index === 4} onClick={() => setStage(stages[index + 1])}>{index === 3 ? texts[4] : t.next} →</button>
       </div>
+      </details>
     </main>
   );
 }
