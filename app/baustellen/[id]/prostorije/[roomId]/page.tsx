@@ -532,6 +532,14 @@ export default function RoomDetailPage() {
         </p>
       </section>
 
+      <Link
+        href={`/baustellen/${baustelleId}/prostorije/${roomId}/poslovodja`}
+        style={{ display: "flex", alignItems: "center", gap: 12, margin: "16px 0", padding: "14px 18px", background: "#f59e0b", color: "#1f2937", borderRadius: 12, fontWeight: 700, textDecoration: "none", fontSize: 20 }}
+      >
+        <span aria-hidden="true" style={{ fontSize: 32 }}>👷</span>
+        <span>Poslovođa <small style={{ display: "block", fontSize: 12, fontWeight: 400 }}>Test · bez spremanja podataka</small></span>
+      </Link>
+
       <section style={styles.grid}>
         <Link
           href={`/baustellen/${baustelleId}/prostorije/${roomId}/material`}

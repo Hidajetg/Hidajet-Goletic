@@ -471,6 +471,11 @@ export default function BaustelleDetailPage() {
   const [info, setInfo] = useState<any>(emptyInfoData);
 
   const [workerRole, setWorkerRole] = useState("");
+  const [verifiedAdmin, setVerifiedAdmin] = useState(false);
+  const [billingMode, setBillingMode] = useState<"unknown" | "m2" | "position">("unknown");
+  const [billingReady, setBillingReady] = useState(false);
+  const [billingMessage, setBillingMessage] = useState("");
+  const [billingSaving, setBillingSaving] = useState(false);
   const [lang, setLang] = useState("de");
   const [loading, setLoading] = useState(true);
 
@@ -482,7 +487,7 @@ export default function BaustelleDetailPage() {
   const t = translations[lang] || translations.de;
 
   // ADMIN PROVJERA
-  const isAdmin = workerRole === "admin";
+  const isAdmin = verifiedAdmin;
 
   useEffect(() => {
     const role =
@@ -495,7 +500,25 @@ export default function BaustelleDetailPage() {
     setLang(savedLang);
 
     loadAll();
+    void fetch("/api/auth/login", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(data => setVerifiedAdmin(data?.user?.role === "admin")).catch(() => setVerifiedAdmin(false));
   }, []);
+
+  useEffect(() => {
+    if (!/^\\d+$/.test(baustelleId)) return;
+    void fetch(`/api/poslovodja/billing?siteId=${encodeURIComponent(baustelleId)}`, { cache: "no-store" }).then(async r => r.ok ? r.json() : null).then(data => { setBillingMode(data?.mode === "m2" || data?.mode === "position" ? data.mode : "unknown"); setBillingReady(data?.ready === true); }).catch(() => setBillingReady(false));
+  }, [baustelleId]);
+
+  async function saveBillingMode(mode: "m2" | "position") {
+    if (!verifiedAdmin || billingSaving || !billingReady) return;
+    setBillingSaving(true); setBillingMessage("");
+    try {
+      const response = await fetch("/api/poslovodja/billing", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ siteId: baustelleId, mode }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || "Spremanje nije uspjelo");
+      setBillingMode(data.mode); setBillingMessage(lang === "de" ? "Gespeichert." : "Spremljeno.");
+    } catch (error) { setBillingMessage(error instanceof Error ? error.message : "Greška pri spremanju"); }
+    finally { setBillingSaving(false); }
+  }
 
   function playNotificationSound() {
     const audio =
@@ -1106,6 +1129,17 @@ export default function BaustelleDetailPage() {
           </div>
         </a>
 
+        {isAdmin && <section style={{ border: "1px solid #d97706", borderRadius: 12, padding: 14, margin: "16px 0", color: "inherit" }}>
+          <strong>{lang === "de" ? "Abrechnungsart für Digitalen Polier" : "Način obračuna za Digitalnog poslovođu"}</strong>
+          <p>{lang === "de" ? "Nur Administratoren können die Abrechnungsart festlegen." : "Samo administrator može odrediti način obračuna."}</p>
+          <select aria-label="Način obračuna" value={billingMode} disabled={!billingReady || billingSaving} onChange={e => { const mode = e.target.value; if (mode === "m2" || mode === "position") void saveBillingMode(mode); }} style={{ padding: 10, maxWidth: "100%" }}>
+            <option value="unknown">{lang === "de" ? "Nicht festgelegt" : "Nije određeno"}</option>
+            <option value="m2">m² — {lang === "de" ? "Flächenabrechnung" : "Obračun površine"}</option>
+            <option value="position">{lang === "de" ? "Nach Angebotspositionen" : "Prema pozicijama iz ponude"}</option>
+          </select>
+          {!billingReady && <p role="status">{lang === "de" ? "Einstellung erst nach Datenbankmigration verfügbar." : "Postavka će biti dostupna nakon migracije baze."}</p>}
+          {billingMessage && <p role="status">{billingMessage}</p>}
+        </section>}
         {/* BAU DOKUMENTATION SAMO ADMIN */}
 
         {isAdmin && (
