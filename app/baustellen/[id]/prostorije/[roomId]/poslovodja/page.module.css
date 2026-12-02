@@ -110,3 +110,23 @@
   .steps { gap: 5px; }
   .shell .step { padding: 7px 9px; font-size: 12px; }
 }
+
+.loginWarning {
+  margin: 12px 0;
+  padding: 14px;
+  background: #fff3e4;
+  color: #59360e;
+  border: 1px solid #e7af65;
+  border-radius: 12px;
+}
+.loginWarning p { margin: 7px 0 11px; font-size: 13px; }
+.loginWarning a {
+  display: inline-block;
+  background: #b95d1d;
+  border-radius: 9px;
+  padding: 10px 14px;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 700;
+}
+.loginWarning a:hover { color: #fff; background: #9c4a12; }
