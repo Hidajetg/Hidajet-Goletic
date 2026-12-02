@@ -1,4 +1,4 @@
-import { productivityQuestions, type ProductivityKind, type ProductivityMeasurements, type CeramicMovement, type QuestionKey } from "./productivity-questions";
+import { productivityQuestions, type ProductivityKind, type ProductivityMeasurements, type CeramicMovement, type QuestionKey, type MovementKey } from "./productivity-questions";
 
 export type DialogueQuestion = { field: QuestionKey | MovementKey; category: "productivity" | "material"; prompt: string };
 type Locale = "ba" | "de" | "uz" | "en" | "cz";
