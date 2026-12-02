@@ -64,6 +64,7 @@ export default function PoslovodjaPage() {
   const [billingStatus, setBillingStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [areaApproved, setAreaApproved] = useState(false);
   const voiceRef = useRef<PoslovodjaVoiceHandle | null>(null);
+  const reviewDetailsRef = useRef<HTMLDetailsElement | null>(null);
   useEffect(() => {
     // Same language setting as the main app and login, not a separate Poslovodja default.
     setLang(readAppLanguage("de"));
@@ -200,7 +201,26 @@ export default function PoslovodjaPage() {
           {stages.map((s, i) => <option key={s} value={s}>{texts[i]}</option>)}
         </select>
       </div>
-      <details className={styles.details}>
+      <section className={styles.spokenReview} aria-label={lang === "de" ? "Gesprächsnotizen" : "Bilješke iz razgovora"}>
+        <strong>{lang === "de" ? "Was aus dem Gespräch erfasst wurde" : lang === "uz" ? "Suhbatdan yozib olingan maʼlumotlar" : lang === "cz" ? "Co bylo zaznamenáno z rozhovoru" : lang === "en" ? "What was captured from the conversation" : "Šta je zabilježeno iz razgovora"}</strong>
+        {stages.slice(0, 4).some(s => answers[s].trim()) ? (
+          stages.slice(0, 4).filter(s => answers[s].trim()).map(s => (
+            <div key={s} className={styles.spokenEntry}>
+              <strong>{texts[stages.indexOf(s)]}</strong>
+              <p>{answers[s]}</p>
+            </div>
+          ))
+        ) : <p>{lang === "de" ? "Noch keine Spracheingabe erfasst." : lang === "en" ? "No speech has been captured yet." : lang === "uz" ? "Hali nutq yozib olinmagan." : lang === "cz" ? "Zatím nebyla zaznamenána žádná řeč." : "Još nema zabilježenog govora."}</p>}
+        <button type="button" onClick={() => {
+          setStage("review");
+          if (reviewDetailsRef.current) {
+            reviewDetailsRef.current.open = true;
+            reviewDetailsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }}>{lang === "de" ? "Eintrag prüfen und korrigieren" : lang === "uz" ? "Yozuvni tekshirish va tuzatish" : lang === "cz" ? "Zkontrolovat a opravit záznam" : lang === "en" ? "Review and correct entry" : "Pregledaj i ispravi zapis"}</button>
+        <p className={styles.previewNotice}>{t.test} — {lang === "de" ? "Die Notizen sind kein gespeicherter Arbeitsnachweis." : lang === "en" ? "These notes are not saved work records." : lang === "uz" ? "Bu eslatmalar saqlangan ish yozuvi emas." : lang === "cz" ? "Tyto poznámky nejsou uloženým pracovním záznamem." : "Ovo su bilješke za provjeru, nisu spremljeni radni unosi."}</p>
+      </section>
+      <details ref={reviewDetailsRef} className={styles.details}>
         <summary>{lang === "de" ? "Details und manuelle Eingabe öffnen" : "Otvori detalje i ručni unos"}</summary>
         {context && <p className={styles.status}>
           {context.positions.length} {lang === "de" ? "Angebotspositionen" : "pozicija iz ponude"}
