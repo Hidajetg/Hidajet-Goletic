@@ -893,6 +893,7 @@ export default function BaustelleDetailPage() {
   }
 
   async function archiveBaustelle() {
+    if (!isAdmin) return;
     const ok = confirm(
       t.archiveConfirm
     );
@@ -924,6 +925,7 @@ export default function BaustelleDetailPage() {
   }
 
   async function deleteBaustelle() {
+    if (!isAdmin) return;
     const hasEntries =
       await checkIfBaustelleHasEntries();
 
@@ -979,7 +981,7 @@ export default function BaustelleDetailPage() {
     !baustelle
   ) {
     return (
-      <main style={mainStyle}>
+      <main style={isAdmin ? mainStyle : {...mainStyle,padding:12}}>
         <p>{t.loading}</p>
       </main>
     );
@@ -994,7 +996,7 @@ export default function BaustelleDetailPage() {
         ← {t.back}
       </Link>
 
-      <h1 style={titleStyle}>
+      <h1 style={isAdmin ? titleStyle : {...titleStyle,fontSize:26,marginTop:12,marginBottom:12,overflowWrap:"anywhere"}}>
         {baustelle.naziv ||
           "Baustelle"}
       </h1>
@@ -1004,9 +1006,7 @@ export default function BaustelleDetailPage() {
       ====================== */}
 
       <div
-        style={
-          topInfoBoxStyle
-        }
+        style={isAdmin ? topInfoBoxStyle : {...topInfoBoxStyle,display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",padding:8,gap:8,marginBottom:10}}
       >
         <a
           href={
@@ -1027,30 +1027,22 @@ export default function BaustelleDetailPage() {
               alert(t.noGoogle);
             }
           }}
-          style={
-            googleButtonStyle
-          }
+          style={isAdmin ? googleButtonStyle : {...googleButtonStyle,minWidth:0,padding:"10px 6px",borderRadius:10,overflowWrap:"anywhere"}}
         >
           <div
-            style={
-              googleIconStyle
-            }
+            style={isAdmin ? googleIconStyle : {...googleIconStyle,fontSize:22,marginBottom:3}}
           >
             📍
           </div>
 
           <div
-            style={
-              googleTitleStyle
-            }
+            style={isAdmin ? googleTitleStyle : {...googleTitleStyle,fontSize:14,marginBottom:3}}
           >
             {t.googleLocation}
           </div>
 
           <div
-            style={
-              googleSmallTextStyle
-            }
+            style={isAdmin ? googleSmallTextStyle : {...googleSmallTextStyle,fontSize:11}}
           >
             {t.openGoogle}
           </div>
@@ -1075,30 +1067,22 @@ export default function BaustelleDetailPage() {
               alert(t.no3d);
             }
           }}
-          style={
-            visualizationButtonStyle
-          }
+          style={isAdmin ? visualizationButtonStyle : {...visualizationButtonStyle,minWidth:0,padding:"10px 6px",borderRadius:10,overflowWrap:"anywhere"}}
         >
           <div
-            style={
-              googleIconStyle
-            }
+            style={isAdmin ? googleIconStyle : {...googleIconStyle,fontSize:22,marginBottom:3}}
           >
             🏗️
           </div>
 
           <div
-            style={
-              googleTitleStyle
-            }
+            style={isAdmin ? googleTitleStyle : {...googleTitleStyle,fontSize:14,marginBottom:3}}
           >
             {t.visualization3d}
           </div>
 
           <div
-            style={
-              googleSmallTextStyle
-            }
+            style={isAdmin ? googleSmallTextStyle : {...googleSmallTextStyle,fontSize:11}}
           >
             {
               t.openVisualization3d
@@ -1116,17 +1100,13 @@ export default function BaustelleDetailPage() {
             }
           >
             <div
-              style={
-                googleIconStyle
-              }
+              style={isAdmin ? googleIconStyle : {...googleIconStyle,fontSize:22,marginBottom:3}}
             >
               📋
             </div>
 
             <div
-              style={
-                googleTitleStyle
-              }
+              style={isAdmin ? googleTitleStyle : {...googleTitleStyle,fontSize:14,marginBottom:3}}
             >
               {
                 t.bauDocumentation
@@ -1134,9 +1114,7 @@ export default function BaustelleDetailPage() {
             </div>
 
             <div
-              style={
-                googleSmallTextStyle
-              }
+              style={isAdmin ? googleSmallTextStyle : {...googleSmallTextStyle,fontSize:11}}
             >
               {
                 t.openBauDocumentation
@@ -1151,13 +1129,13 @@ export default function BaustelleDetailPage() {
             href={"/admin/ai-unosi?siteId=" + encodeURIComponent(baustelleId) + "&kind=angebot"}
             style={aiOfferButtonStyle}
           >
-            <div style={googleIconStyle}>🤖</div>
-            <div style={googleTitleStyle}>{t.aiOffer}</div>
-            <div style={googleSmallTextStyle}>{t.aiOfferDescription}</div>
+            <div style={isAdmin ? googleIconStyle : {...googleIconStyle,fontSize:22,marginBottom:3}}>🤖</div>
+            <div style={isAdmin ? googleTitleStyle : {...googleTitleStyle,fontSize:14,marginBottom:3}}>{t.aiOffer}</div>
+            <div style={isAdmin ? googleSmallTextStyle : {...googleSmallTextStyle,fontSize:11}}>{t.aiOfferDescription}</div>
           </Link>
         )}
 
-        <div
+        {isAdmin && <><div
           style={
             topDividerStyle
           }
@@ -1189,14 +1167,14 @@ export default function BaustelleDetailPage() {
               ? t.active
               : baustelle.status}
           </p>
-        </div>
+        </div></>}
       </div>
 
       {/* ======================
           INFORMACIJE
       ====================== */}
 
-      <div
+      {(isAdmin || visibleInfoFields.length > 0) && <div
         style={
           infoSectionStyle
         }
@@ -1219,9 +1197,7 @@ export default function BaustelleDetailPage() {
               onClick={
                 startAddInfo
               }
-              style={
-                buttonStyle
-              }
+              style={isAdmin ? buttonStyle : {...buttonStyle,padding:12,fontSize:16}}
             >
               + {t.addInfo}
             </button>
@@ -1449,16 +1425,14 @@ export default function BaustelleDetailPage() {
             )}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* ======================
           DODANE PROSTORIJE
       ====================== */}
 
       <div
-        style={
-          roomsBoxStyle
-        }
+        style={isAdmin ? roomsBoxStyle : {...roomsBoxStyle,padding:12,marginBottom:10}}
       >
         <h2
           style={
@@ -1526,42 +1500,32 @@ export default function BaustelleDetailPage() {
       ====================== */}
 
       <div
-        style={
-          gridStyle
-        }
+        style={isAdmin ? gridStyle : {...gridStyle,gridTemplateColumns:"1fr",gap:8,marginBottom:10}}
       >
         <Link
           href={`/baustellen/${baustelleId}/prostorije`}
-          style={
-            buttonStyle
-          }
+          style={isAdmin ? buttonStyle : {...buttonStyle,padding:12,fontSize:16}}
         >
           {t.addRooms}
         </Link>
 
-        <Link
+        {isAdmin && <Link
           href={`/baustellen/${baustelleId}/pregled`}
-          style={
-            buttonStyle
-          }
+          style={isAdmin ? buttonStyle : {...buttonStyle,padding:12,fontSize:16}}
         >
           {t.overview}
-        </Link>
+        </Link>}
 
         <Link
           href={`/baustellen/${baustelleId}/arbeitsinfo`}
-          style={
-            buttonStyle
-          }
+          style={isAdmin ? buttonStyle : {...buttonStyle,padding:12,fontSize:16}}
         >
           {t.arbeitsinfo}
         </Link>
 
         <Link
           href={`/baustellen/${baustelleId}/regiebericht`}
-          style={
-            buttonStyle
-          }
+          style={isAdmin ? buttonStyle : {...buttonStyle,padding:12,fontSize:16}}
         >
           {t.regiebericht}
         </Link>
@@ -1571,7 +1535,7 @@ export default function BaustelleDetailPage() {
           ARHIVA / BRISANJE
       ====================== */}
 
-      <div
+      {isAdmin && <div
         style={
           actionBoxStyle
         }
@@ -1597,7 +1561,7 @@ export default function BaustelleDetailPage() {
         >
           {t.deleteSite}
         </button>
-      </div>
+      </div>}
     </main>
   );
 }
