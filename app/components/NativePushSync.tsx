@@ -26,7 +26,7 @@ export default function NativePushSync(){
       if(!native){if(active)setAvailable(false);return;}
       if(active)setAvailable(true);
       try{
-        if(nativePushOptedIn())await syncNativePush();
+        if(nativePushOptedIn()&&(await native.status()).configured)await syncNativePush();
         const status=await native.status();
         if(active){setConfigured(status.configured);setEnabled(status.enabled);}
       }catch{const status=await native.status().catch(()=>null);if(active&&status){setConfigured(status.configured);setEnabled(status.enabled);}}
