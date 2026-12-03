@@ -1563,7 +1563,7 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
     const avif = /^image\/avif/i.test(sourceBlob.type) || /\.avif(?:$|[?#])/i.test(sourceUrl) || String.fromCharCode(...header.slice(8, 12)) === "avif" || String.fromCharCode(...header.slice(8, 12)) === "avis";
     if (!avif && (/\.hei[cf](?:$|[?#])/i.test(sourceUrl) || /^image\/hei[cf]/i.test(sourceBlob.type) || isoBmff)) {
       const { isHeic, heicTo } = await import("heic-to");
-      if (await isHeic(sourceBlob) || /\.hei[cf](?:$|[?#])/i.test(sourceUrl) || /^image\/hei[cf]/i.test(sourceBlob.type)) {
+      if (await isHeic(new File([sourceBlob], "photo", { type: sourceBlob.type })) || /\.hei[cf](?:$|[?#])/i.test(sourceUrl) || /^image\/hei[cf]/i.test(sourceBlob.type)) {
         sourceBlob = await heicTo({ blob: sourceBlob, type: "image/jpeg", quality: 0.95 });
         if (!sourceBlob.size) throw new Error("HEIC/HEIF-Konvertierung lieferte kein Bild.");
       }
