@@ -533,33 +533,10 @@ export default function RoomDetailPage() {
       </section>
 
       <section style={styles.grid}>
-        <Link
-          href={`/baustellen/${baustelleId}/prostorije/${roomId}/material`}
-          style={styles.blueButton}
-        >
-          {t.material}
-        </Link>
-
-        <Link
-          href={`/baustellen/${baustelleId}/sati?roomId=${roomId}`}
-          style={styles.blueButton}
-        >
-          {t.workHours}
-        </Link>
-
-        <Link
-          href={`/baustellen/${baustelleId}/prostorije/${roomId}/fotografije`}
-          style={styles.greenButton}
-        >
-          {t.photos}
-        </Link>
-
-        <Link
-          href={`/baustellen/${baustelleId}/prostorije/${roomId}/produktivnost`}
-          style={styles.blueButton}
-        >
-          {t.productivity}
-        </Link>
+        <Link href={`/baustellen/${baustelleId}/prostorije/${roomId}/material`} style={styles.greenButton}>{t.material}</Link>
+        <Link href={`/baustellen/${baustelleId}/prostorije/${roomId}/produktivnost`} style={styles.greenButton}>{t.productivity}</Link>
+        <Link href={`/baustellen/${baustelleId}/prostorije/${roomId}/fotografije`} style={styles.greenButton}>{t.photos}</Link>
+        <Link href={`/baustellen/${baustelleId}/sati?roomId=${roomId}`} style={styles.greenButton}>{t.workHours}</Link>
       </section>
 
       <section style={styles.notesBox}>

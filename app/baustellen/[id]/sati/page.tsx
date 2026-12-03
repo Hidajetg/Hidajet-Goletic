@@ -208,6 +208,85 @@ const translations: Record<AppLanguage, Record<string, string>> = {
   },
 };
 
+const materialReminderTranslations: Record<AppLanguage, { question: string; enter: string; entered: string; none: string }> = {
+  de: { question: "Hast du das gesamte verbrauchte Material erfasst?", enter: "MATERIAL ERFASSEN", entered: "MATERIAL BEREITS ERFASST", none: "KEIN MATERIAL" },
+  ba: { question: "Da li ste unijeli sav potrošeni materijal?", enter: "UNESI MATERIJAL", entered: "UNIO SAM MATERIJAL", none: "NEMA MATERIJALA" },
+  uz: { question: "Ishlatilgan barcha materiallarni kiritdingizmi?", enter: "MATERIAL KIRITISH", entered: "MATERIALNI KIRITDIM", none: "MATERIAL ISHLATILMADI" },
+  cz: { question: "Zadali jste veškerý spotřebovaný materiál?", enter: "ZADAT MATERIÁL", entered: "MATERIÁL JSEM ZADAL", none: "ŽÁDNÝ MATERIÁL" },
+  en: { question: "Have you entered all the materials used?", enter: "ENTER MATERIAL", entered: "I HAVE ENTERED MATERIAL", none: "NO MATERIAL" },
+};
+
+const materialReminderText: Record<AppLanguage, {question: string; enter: string; entered: string; none: string}> = {
+  "de": {
+    "question": "Hast du das gesamte verbrauchte Material erfasst?",
+    "enter": "MATERIAL ERFASSEN",
+    "entered": "MATERIAL BEREITS ERFASST",
+    "none": "KEIN MATERIAL"
+  },
+  "ba": {
+    "question": "Da li ste unijeli sav potrošeni materijal?",
+    "enter": "UNESI MATERIJAL",
+    "entered": "UNIO SAM MATERIJAL",
+    "none": "NEMA MATERIJALA"
+  },
+  "uz": {
+    "question": "Ishlatilgan barcha materiallarni kiritdingizmi?",
+    "enter": "MATERIAL KIRITISH",
+    "entered": "MATERIALNI KIRITDIM",
+    "none": "MATERIAL ISHLATILMADI"
+  },
+  "cz": {
+    "question": "Zadali jste veškerý spotřebovaný materiál?",
+    "enter": "ZADAT MATERIÁL",
+    "entered": "MATERIÁL JSEM ZADAL",
+    "none": "ŽÁDNÝ MATERIÁL"
+  },
+  "en": {
+    "question": "Have you entered all the materials used?",
+    "enter": "ENTER MATERIAL",
+    "entered": "I HAVE ENTERED MATERIAL",
+    "none": "NO MATERIAL"
+  }
+};
+
+const productivityCheckText: Record<AppLanguage, {hours: string; difference: string; correct: string; accept: string; error: string}> = {
+  "de": {
+    "hours": "Produktivität (h)",
+    "difference": "Abweichung (h)",
+    "correct": "Produktivität korrigieren",
+    "accept": "Abweichung akzeptieren",
+    "error": "Produktivitätsdaten konnten nicht geprüft werden."
+  },
+  "ba": {
+    "hours": "Produktivnost (h)",
+    "difference": "Razlika (h)",
+    "correct": "Ispravi produktivnost",
+    "accept": "Prihvatam razliku",
+    "error": "Nije moguće provjeriti produktivnost."
+  },
+  "uz": {
+    "hours": "Unumdorlik (soat)",
+    "difference": "Farq (soat)",
+    "correct": "Unumdorlikni tuzatish",
+    "accept": "Farqni qabul qilaman",
+    "error": "Unumdorlikni tekshirib bo‘lmadi."
+  },
+  "cz": {
+    "hours": "Produktivita (h)",
+    "difference": "Rozdíl (h)",
+    "correct": "Opravit produktivitu",
+    "accept": "Přijímám rozdíl",
+    "error": "Produktivitu se nepodařilo ověřit."
+  },
+  "en": {
+    "hours": "Productivity (h)",
+    "difference": "Difference (h)",
+    "correct": "Correct productivity",
+    "accept": "Accept difference",
+    "error": "Could not check productivity."
+  }
+};
+
 export default function SatiPage() {
   const params = useParams();
   const router = useRouter();
@@ -219,6 +298,7 @@ export default function SatiPage() {
   const [lang, setLang] = useState<AppLanguage>("de");
   const [workers, setWorkers] = useState<any[]>([]);
   const [radnik, setRadnik] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const [datum, setDatum] = useState(new Date().toISOString().split("T")[0]);
   const [tipUnosa, setTipUnosa] = useState("RAD");
@@ -226,11 +306,17 @@ export default function SatiPage() {
   const [pocetak, setPocetak] = useState("06:30");
   const [kraj, setKraj] = useState("15:30");
   const [pauza, setPauza] = useState("0.5");
-  const [opisPosla, setOpisPosla] = useState("");
 
   const [sati, setSati] = useState<any[]>([]);
+  const [showMaterialReminder, setShowMaterialReminder] = useState(false);
+  const [productivityHours, setProductivityHours] = useState<number | null>(null);
+  const [showDifferencePrompt, setShowDifferencePrompt] = useState(false);
+  const [savingHours, setSavingHours] = useState(false);
+  const [savedHourId, setSavedHourId] = useState<number | null>(null);
+  const [savingMaterialResponse, setSavingMaterialResponse] = useState(false);
 
   const t = translations[lang];
+  const materialText = materialReminderTranslations[lang];
 
   const vremenaPocetak: string[] = [];
   const vremenaKraj: string[] = [];
@@ -311,6 +397,7 @@ export default function SatiPage() {
       "";
 
     const loggedRole = localStorage.getItem("worker_role") || "worker";
+    setIsAdmin(loggedRole !== "worker");
 
     if (loggedRole === "worker") {
       setWorkers([{ id: loggedName || "worker", name: loggedName }]);
@@ -371,7 +458,30 @@ export default function SatiPage() {
     return fallback;
   }
 
-  async function saveHours() {
+  async function readProductivityHours() {
+    if (!roomId || !radnik || !datum) return null;
+    const { data, error } = await supabase.from("produktivnost")
+      .select("kolicina, jedinica").eq("baustelle_id", Number(baustelleId))
+      .eq("room_id", Number(roomId)).eq("radnik", radnik).eq("datum", datum);
+    if (error) throw error;
+    return Number((data || []).reduce((sum, item) =>
+      sum + (String(item.jedinica || "").toLowerCase() === "h" ? Number(item.kolicina || 0) : 0), 0).toFixed(2));
+  }
+
+  async function saveMaterialResponse(response: "enter" | "entered" | "none") {
+    if (!savedHourId || savingMaterialResponse) return;
+    setSavingMaterialResponse(true);
+    const { error } = await supabase.from("baustelle_hours")
+      .update({ material_response: response, material_response_at: new Date().toISOString() })
+      .eq("id", savedHourId);
+    setSavingMaterialResponse(false);
+    if (error) { alert(t.saveError); return; }
+    setShowMaterialReminder(false);
+    setSavedHourId(null);
+    if (response === "enter" && roomId) router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/material`);
+  }
+
+  async function saveHours(acceptedDifference = false) {
     if (!radnik) {
       alert(t.selectWorker);
       return;
@@ -385,6 +495,29 @@ export default function SatiPage() {
     }
 
     const ukupno = calcHours();
+    let checkedProductivity: number | null = null;
+    let acceptedActualDifference = false;
+    if (roomId) {
+      try {
+        checkedProductivity = await readProductivityHours();
+        const { data: existingHours, error: existingError } = await supabase.from("baustelle_hours")
+          .select("sati, ukupno_sati").eq("baustelle_id", Number(baustelleId))
+          .eq("room_id", Number(roomId)).eq("radnik", radnik).eq("datum", datum);
+        if (existingError) throw existingError;
+        const previousHours = (existingHours || []).reduce((sum, item) => sum + Number(item.sati ?? item.ukupno_sati ?? 0), 0);
+        const difference = Number((previousHours + ukupno - (checkedProductivity ?? 0)).toFixed(2));
+        setProductivityHours(checkedProductivity);
+        if (checkedProductivity !== null && Math.abs(difference) > 0.01) {
+          if (!acceptedDifference) { setShowDifferencePrompt(true); return; }
+          acceptedActualDifference = true;
+        }
+      } catch {
+        alert(productivityCheckText[lang].error);
+        return;
+      }
+    }
+    if (savingHours) return;
+    setSavingHours(true);
 
     // Ne dopuštaj dupli godišnji za isti dan i istog radnika.
     if (tipUnosa === "GODISNJI") {
@@ -397,17 +530,19 @@ export default function SatiPage() {
         .limit(1);
 
       if (vacationCheckError) {
+        setSavingHours(false);
         alert(localizedHoursError(vacationCheckError.message, t.saveError));
         return;
       }
 
       if ((existingVacation || []).length > 0) {
+        setSavingHours(false);
         await loadHours();
         return;
       }
     }
 
-    const { error } = await supabase.from("baustelle_hours").insert([
+    const { data: inserted, error } = await supabase.from("baustelle_hours").insert([
       {
         baustelle_id: Number(baustelleId),
         room_id: roomId ? Number(roomId) : null,
@@ -419,18 +554,25 @@ export default function SatiPage() {
         pauza: tipUnosa === "RAD" ? Number(pauza) : 0,
         ukupno_sati: ukupno,
         sati: ukupno,
-        opis_posla: opisPosla.trim(),
+        opis_posla: "",
+        productivity_hours_at_save: checkedProductivity,
+        productivity_difference_accepted: acceptedActualDifference,
+        productivity_difference_accepted_at: acceptedActualDifference ? new Date().toISOString() : null,
       },
-    ]);
+    ]).select("id").single();
 
     if (error) {
+      setSavingHours(false);
       alert(localizedHoursError(error.message, t.saveError));
       return;
     }
 
+    setSavingHours(false);
+    setShowDifferencePrompt(false);
     playNotificationSound();
+    setSavedHourId(inserted?.id ?? null);
+    setShowMaterialReminder(Boolean(roomId && inserted?.id));
 
-    setOpisPosla("");
     await loadHours();
   }
 
@@ -458,6 +600,17 @@ export default function SatiPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    setProductivityHours(null);
+    if (roomId && radnik && datum) {
+      readProductivityHours().then((value) => { if (active) setProductivityHours(value); })
+        .catch(() => { if (active) setProductivityHours(null); });
+    }
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, radnik, datum]);
+
   return (
     <main style={styles.page}>
       <div style={styles.topRow}>
@@ -465,75 +618,23 @@ export default function SatiPage() {
           {t.back}
         </button>
 
-        <div style={styles.languageWrap} aria-label={t.language}>
-          {APP_LANGUAGES.map((code) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => changeLanguage(code)}
-              style={{
-                ...styles.languageButton,
-                ...(lang === code ? styles.languageButtonActive : {}),
-              }}
-            >
-              {code.toUpperCase()}
-            </button>
-          ))}
-        </div>
+
       </div>
 
       <h1 style={styles.title}>{t.title}</h1>
 
-      <section style={styles.summaryBox}>
-        <h2 style={styles.summaryTitle}>{roomId ? t.totalRoom : t.totalSite}</h2>
-
-        <div style={styles.summaryGrid}>
-          <div>
-            <div style={styles.summaryLabel}>{t.totalHours}</div>
-            <div style={styles.summaryNumber}>
-              {ukupnoSatiProstorije.toFixed(2)} h
-            </div>
-          </div>
-
-          <div>
-            <div style={styles.summaryLabel}>{t.entriesCount}</div>
-            <div style={styles.summaryNumber}>{sati.length}</div>
-          </div>
-        </div>
-      </section>
-
       <section style={styles.box}>
-        <select
-          value={radnik}
-          onChange={(e) => setRadnik(e.target.value)}
-          style={styles.input}
-        >
-          {workers.length === 0 && <option value="">{t.noWorkers}</option>}
-
-          {workers.map((w) => (
-            <option key={w.id} value={w.name}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-
+        {isAdmin && (
+          <select value={radnik} onChange={(e) => setRadnik(e.target.value)} style={styles.input}>
+            {workers.map((w) => <option key={w.id} value={w.name}>{w.name}</option>)}
+          </select>
+        )}
         <input
           type="date"
           value={datum}
           onChange={(e) => setDatum(e.target.value)}
           style={styles.input}
         />
-
-        <select
-          value={tipUnosa}
-          onChange={(e) => setTipUnosa(e.target.value)}
-          style={styles.input}
-        >
-          <option value="RAD">{t.workDay}</option>
-          <option value="GODISNJI">{t.vacation}</option>
-          <option value="BOLOVANJE">{t.sickLeave}</option>
-          <option value="PRAZNIK">{t.holiday}</option>
-        </select>
 
         {tipUnosa === "RAD" && (
           <>
@@ -576,23 +677,45 @@ export default function SatiPage() {
           </>
         )}
 
-        <textarea
-          value={opisPosla}
-          onChange={(e) => setOpisPosla(e.target.value)}
-          placeholder={t.descriptionPlaceholder}
-          style={styles.textarea}
-        />
-
         <div style={styles.totalBox}>
           <div>
             {t.currentEntry}: {calcHours()}h
           </div>
         </div>
 
-        <button onClick={saveHours} style={styles.saveButton}>
+        {roomId && productivityHours !== null && (
+          <div style={{marginBottom: "15px", color: "#ddd"}}>
+            <div>{productivityCheckText[lang].hours}: {productivityHours.toFixed(2)} h</div>
+            <div>{productivityCheckText[lang].difference}: {(calcHours() - productivityHours).toFixed(2)} h</div>
+          </div>
+        )}
+        <button onClick={() => void saveHours()} disabled={savingHours} style={styles.saveButton}>
           {t.save}
         </button>
       </section>
+
+      {showDifferencePrompt && roomId && productivityHours !== null && (
+        <div role="dialog" aria-modal="true" aria-label={productivityCheckText[lang].difference} style={styles.modalOverlay}>
+          <div style={styles.modalCard}>
+            <div>{t.currentEntry}: {calcHours().toFixed(2)} h</div>
+            <div>{productivityCheckText[lang].hours}: {productivityHours.toFixed(2)} h</div>
+            <div>{productivityCheckText[lang].difference}: {(calcHours() - productivityHours).toFixed(2)} h</div>
+            <button style={styles.saveButton} onClick={() => router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/produktivnost?datum=${encodeURIComponent(datum)}`)}>{productivityCheckText[lang].correct}</button>
+            <button style={styles.modalButton} disabled={savingHours} onClick={() => void saveHours(true)}>{productivityCheckText[lang].accept}</button>
+          </div>
+        </div>
+      )}
+
+      {showMaterialReminder && roomId && (
+        <div role="dialog" aria-modal="true" aria-label={materialReminderText[lang].question} style={styles.modalOverlay}>
+          <div style={styles.modalCard}>
+            <h2>{materialReminderText[lang].question}</h2>
+            <button style={styles.saveButton} disabled={savingMaterialResponse} onClick={() => void saveMaterialResponse("enter")}>{materialReminderText[lang].enter}</button>
+            <button style={styles.modalButton} disabled={savingMaterialResponse} onClick={() => void saveMaterialResponse("entered")}>{materialReminderText[lang].entered}</button>
+            <button style={styles.modalButton} disabled={savingMaterialResponse} onClick={() => void saveMaterialResponse("none")}>{materialReminderText[lang].none}</button>
+          </div>
+        </div>
+      )}
 
       <section style={styles.box}>
         <h2>{t.recordedHours}</h2>
@@ -650,6 +773,9 @@ export default function SatiPage() {
 }
 
 const styles: any = {
+  modalOverlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.82)", display: "flex", justifyContent: "center", alignItems: "center", padding: "20px", zIndex: 1000 },
+  modalCard: { background: "#151515", border: "1px solid #444", borderRadius: "16px", padding: "24px", width: "100%", maxWidth: "400px", display: "grid", gap: "14px" },
+  modalButton: { background: "#333", color: "white", border: "1px solid #555", borderRadius: "10px", padding: "15px", fontWeight: "bold", cursor: "pointer" },
   page: {
     background: "#000",
     minHeight: "100vh",
@@ -692,8 +818,8 @@ const styles: any = {
     border: "1px solid #f97316",
   },
   title: {
-    fontSize: "60px",
-    marginBottom: "30px",
+    fontSize: "16px",
+    marginBottom: "16px",
   },
   summaryBox: {
     background: "#111",

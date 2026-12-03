@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { supabase } from "../../../../../lib/supabase";
 
 const translations: any = {
@@ -289,6 +289,9 @@ const pozicije = [
 
 export default function ProduktivnostPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
+  const requestedDate = searchParams.get("datum");
+  const productivityDate = requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : new Date().toLocaleDateString("en-CA");
 
   const baustelleId = String(params.id);
   const roomId = String(params.roomId);
@@ -452,7 +455,7 @@ export default function ProduktivnostPage() {
       {
         baustelle_id: Number(baustelleId),
         room_id: Number(roomId),
-        datum: new Date().toISOString().split("T")[0],
+        datum: productivityDate,
         radnik,
         pozicija: nazivZaSpremanje,
         kolicina: Number(kolicina),
@@ -527,54 +530,12 @@ export default function ProduktivnostPage() {
 
       <h1 style={styles.title}>{t.title}</h1>
 
-      <section style={styles.infoBox}>
-        <h2 style={styles.infoTitle}>{t.workDuration}</h2>
-
-        <div style={styles.hoursGrid}>
-          <div style={styles.hourCard}>
-            <div style={styles.hourLabel}>{t.workHours}</div>
-            <div style={styles.infoNumber}>{ukupnoSati.toFixed(2)} h</div>
-            <div style={styles.infoSmall}>{t.workHoursText}</div>
-          </div>
-
-          <div style={styles.hourCard}>
-            <div style={styles.hourLabel}>{t.productivityHours}</div>
-            <div style={styles.infoNumber}>
-              {ukupnoProduktivnostSati.toFixed(2)} h
-            </div>
-            <div style={styles.infoSmall}>{t.productivityHoursText}</div>
-          </div>
-
-          <div style={styles.hourCard}>
-            <div style={styles.hourLabel}>{t.difference}</div>
-            <div
-              style={{
-                ...styles.infoNumber,
-                color: razlikaSati === 0 ? "#16a34a" : "#f97316",
-              }}
-            >
-              {razlikaSati.toFixed(2)} h
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section style={styles.box}>
-        <h2 style={styles.subtitle}>{t.worker}</h2>
-
-        <input
-          value={radnik || t.workerMissing}
-          readOnly
-          style={styles.input}
-        />
-      </section>
-
       {!aktivnaPozicija && (
         <section style={styles.box}>
           <h2 style={styles.subtitle}>{t.selectPosition}</h2>
 
           <div style={styles.grid}>
-            {pozicije.map((p) => (
+            {[...pozicije].sort((a, b) => Number(isFreePosition(b)) - Number(isFreePosition(a))).map((p) => (
               <button
                 key={p.key}
                 onClick={() => setAktivnaPozicija(p)}
@@ -727,10 +688,10 @@ const styles: any = {
     fontWeight: "bold",
   },
   title: {
-    fontSize: "56px",
+    fontSize: "16px",
     fontWeight: "bold",
-    marginTop: "25px",
-    marginBottom: "30px",
+    marginTop: "12px",
+    marginBottom: "16px",
   },
   infoBox: {
     background: "#111",
