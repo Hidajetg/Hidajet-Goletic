@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
     // Read records around local Vienna day boundaries to handle DST safely.
     const windowStart = advance(today, -1) + "T18:00:00Z";
     const windowEnd = advance(today, 1) + "T07:00:00Z";
-    const [calendar, sites, workers, questions, aiInfo, hours, docs, photosDay, hoursDay, workDay, materialDay] = await Promise.all([
+    const [calendar, sites, workers, questions, aiInfo, hours, docs, photosDay, hoursDay, workDay, materialDay, roomMaterialDay, roomSites] = await Promise.all([
       supabaseAdmin.from("work_calendar")
         .select("id,datum,worker_name,baustelle_id,napomena,start_time,end_time,task,priority,responsible_person,plan_status,team_note")
         .gte("datum", start).lte("datum", end)
@@ -76,6 +76,11 @@ export async function GET(req: NextRequest) {
         .select("id,baustelle_id,materijal,custom_naziv,kolicina,jedinica,created_at")
         .gte("created_at", windowStart).lt("created_at", windowEnd)
         .order("created_at", { ascending: false }).limit(300),
+      supabaseAdmin.from("room_material")
+        .select("id,room_id,custom_naziv,kolicina,created_at")
+        .gte("created_at", windowStart).lt("created_at", windowEnd)
+        .order("created_at", { ascending: false }).limit(300),
+      supabaseAdmin.from("prostorije").select("id,baustelle_id,naziv").limit(2000),
     ]);
     if (calendar.error || sites.error || workers.error) {
       console.error("Admin home calendar failed", calendar.error?.message || sites.error?.message || workers.error?.message);
@@ -115,6 +120,8 @@ export async function GET(req: NextRequest) {
     const photos = (photosDay.data ?? []).filter(a => todayLocal(a.created_at));
     const workHours = (hoursDay.data ?? []).filter(a => todayLocal(a.created_at));
     const production = (workDay.data ?? []).filter(a => todayLocal(a.created_at));
+    const siteByRoom = new Map((roomSites.data ?? []).map(r => [String(r.id), r]));
+    const roomMaterials = (roomMaterialDay.data ?? []).filter(a => todayLocal(a.created_at));
     const materials = (materialDay.data ?? []).filter(a => todayLocal(a.created_at));
     const dailyActivities = [
       ...photos.map(p => ({
@@ -135,6 +142,15 @@ export async function GET(req: NextRequest) {
         siteId: p.baustelle_id,
         title: "Produktivität", detail: p.posao || p.pozicija || "",
       })),
+      ...roomMaterials.map(m => {
+        const room = siteByRoom.get(String(m.room_id));
+        return {
+          id: "room-material-" + m.id, type: "material", at: m.created_at,
+          actor: "", site: byId.get(String(room?.baustelle_id))?.naziv ?? "Baustelle",
+          siteId: room?.baustelle_id ?? null,
+          title: "Material", detail: [m.custom_naziv || "Material", room?.naziv].filter(Boolean).join(" · "),
+        };
+      }),
       ...materials.map(m => ({
         id: "material-" + m.id, type: "material", at: m.created_at,
         actor: "", site: byId.get(String(m.baustelle_id))?.naziv ?? "Baustelle",
@@ -144,7 +160,7 @@ export async function GET(req: NextRequest) {
     ].sort((a,b) => Date.parse(b.at || "0") - Date.parse(a.at || "0")).slice(0,30);
     return NextResponse.json({
       week, start, end, today, rows,
-      dayCounts: { photo: photos.length, hours: workHours.length, work: production.length, material: materials.length },
+      dayCounts: { photo: photos.length, hours: workHours.length, work: production.length, material: materials.length + roomMaterials.length },
       dailyActivities,
       workerCount: (workers.data ?? []).filter(w => w.role !== "admin").length,
       aiQuestions: questions.error ? [] : (questions.data ?? []).map(q => ({
