@@ -4,6 +4,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.media.RingtoneManager;
+import android.net.Uri;
 import android.media.AudioAttributes;
 import android.content.Context;
 import android.content.Intent;
@@ -15,7 +16,8 @@ import com.google.firebase.messaging.RemoteMessage;
 import java.util.Map;
 
 public class SolstoneMessagingService extends FirebaseMessagingService {
-    static final String CHAT="solstone_messages_v1", CALL="solstone_calls_v1";
+    static final String OLD_CHAT="solstone_messages_v1", CHAT="solstone_messages_v2", CALL="solstone_calls_v1";
+    static Uri solstoneTone(Context c) { return Uri.parse("android.resource://"+c.getPackageName()+"/raw/solstone_notification"); }
     static void channels(Context c) {
         if(Build.VERSION.SDK_INT>=26) {
             NotificationManager m=c.getSystemService(NotificationManager.class);
@@ -23,7 +25,14 @@ public class SolstoneMessagingService extends FirebaseMessagingService {
             for(String id:new String[]{CHAT,CALL}){
                 NotificationChannel channel=new NotificationChannel(id,id.equals(CALL)?"Solstone Anrufe":"Solstone Nachrichten",NotificationManager.IMPORTANCE_HIGH);
                 channel.enableVibration(true);
-                channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                NotificationChannel previous=id.equals(CHAT)?m.getNotificationChannel(OLD_CHAT):null;
+                if(previous!=null){
+                    channel.setImportance(previous.getImportance());
+                    channel.enableVibration(previous.shouldVibrate());
+                }
+                channel.setSound(id.equals(CHAT)
+                        ? (previous!=null && previous.getSound()==null ? null : solstoneTone(c))
+                        : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
                     new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
                 channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PRIVATE);
                 m.createNotificationChannel(channel);
@@ -44,15 +53,17 @@ public class SolstoneMessagingService extends FirebaseMessagingService {
         if(!NotificationManagerCompat.from(this).areNotificationsEnabled())return;
         channels(this);
         boolean call="call".equals(kind);
+        boolean info="arbeitsinfo".equals(data.get("category"));
         Intent open=new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent tap=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         NotificationCompat.Builder n=new NotificationCompat.Builder(this,call?CALL:CHAT)
             .setSmallIcon(R.drawable.ic_solstone_notification)
             .setContentTitle("Solstone Baustelle")
-            .setContentText(call?"Eingehender Anruf / Dolazni poziv":"Neue Nachricht / Nova poruka")
+            .setContentText(call?"Eingehender Anruf / Dolazni poziv":info?"Neue Arbeitsinfo / Nova radna informacija":"Neue Nachricht / Nova poruka")
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setDefaults(call?NotificationCompat.DEFAULT_ALL:NotificationCompat.DEFAULT_VIBRATE | NotificationCompat.DEFAULT_LIGHTS)
+            .setSound(call?RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION):solstoneTone(this))
             .setContentIntent(tap).setAutoCancel(true);
         if(call)n.setTimeoutAfter(Math.max(1,expires-now));
         try { NotificationManagerCompat.from(this).notify(call?7102:7101,n.build()); }
