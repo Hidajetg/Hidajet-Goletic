@@ -5,7 +5,7 @@ import { unlockNotificationAudio, playNotificationTone } from "../lib/notificati
 import { readAppLanguage, type AppLanguage } from "../lib/language";
 
 type RoomSignal = {
-  id: string; lastMessageId: string | null;
+  id: string; kind?: string; siteId?: string; lastMessageId: string | null;
   lastSender: string | null; unread: number;
 };
 
@@ -63,13 +63,14 @@ export default function TeamChatAlerts() {
         if (!result.ok || !active) return;
         const payload = await result.json();
         const rooms: RoomSignal[] = Array.isArray(payload.rooms) ? payload.rooms : [];
+        const notifySites = new Set<string>(Array.isArray(payload.notificationSiteIds) ? payload.notificationSiteIds : []);
         let newlyArrived: RoomSignal | null = null;
 
         for (const room of rooms) {
           const old = previous.current.get(room.id);
           if (initialized.current &&
               room.lastMessageId && old !== room.lastMessageId &&
-              room.unread > 0 && !newlyArrived) {
+              room.unread > 0 && (room.kind !== "site" || notifySites.has(String(room.siteId))) && !newlyArrived) {
             newlyArrived = room;
           }
           previous.current.set(room.id,room.lastMessageId ?? "");
@@ -92,7 +93,7 @@ export default function TeamChatAlerts() {
     const onVisibility = () => { if (active && document.visibilityState === "visible") void poll(); };
     document.addEventListener("visibilitychange",onVisibility);
     void poll();
-    const interval = setInterval(() => { if (active) void poll(); },20000);
+    const interval = setInterval(() => { if (active) void poll(); },10000);
     return () => {
       active = false;
       clearInterval(interval);

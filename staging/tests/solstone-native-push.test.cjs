@@ -48,8 +48,9 @@ test("FCM receives only data-only minimal payload for active recipients",async()
   const m=JSON.parse(calls[1].opt.body).message;
   assert.equal(m.token,"device-token");
   assert.equal(m.notification,undefined);
-  assert.deepEqual(Object.keys(m.data).sort(),["binding","expires","kind"]);
+  assert.deepEqual(Object.keys(m.data).sort(),["binding","category","expires","kind"]);
   assert.equal(m.data.kind,"chat");
+  assert.equal(m.data.category,"chat");
   assert.equal(m.android.ttl,"120s");
   assert.equal(calls[1].opt.redirect,"error");
 });
