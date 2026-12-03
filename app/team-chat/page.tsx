@@ -165,11 +165,9 @@ export default function TeamChatPage(){
   const [file,setFile]=useState<File|null>(null);
   const [busy,setBusy]=useState(false);
   const [isRecording,setIsRecording]=useState(false);
-  const [sound,setSound]=useState(true);
   const [nativeAvailable,setNativeAvailable]=useState(false);
   const [pushEnabled,setPushEnabled]=useState(false);
   const [pushBusy,setPushBusy]=useState(false);
-  const [voice,setVoice]=useState(false);
   const [autoTranslate,setAutoTranslate]=useState(false);
   const [showOriginal,setShowOriginal]=useState<Set<string>>(new Set());
   const [translations,setTranslations]=useState<Record<string,string>>({});
@@ -255,13 +253,13 @@ export default function TeamChatPage(){
     const native=nativePushBridge();
     setNativeAvailable(!!native);
     if(native) void native.status().then(v=>setPushEnabled(v.enabled)).catch(()=>{});
-    setSound(localStorage.getItem("solstone_chat_sound")!=="false");
-    setVoice(localStorage.getItem("solstone_chat_voice")==="true");
     // The user must opt in before text is sent to a third-party translator.
     setAutoTranslate(localStorage.getItem("solstone_chat_auto_translate")==="true");
     void loadRooms();
+    const onMessage=()=>void loadRooms(true);
+    window.addEventListener("solstone-chat-message",onMessage);
     const interval=setInterval(()=>void loadRooms(true),12000);
-    return ()=>clearInterval(interval);
+    return ()=>{clearInterval(interval);window.removeEventListener("solstone-chat-message",onMessage);};
   },[loadRooms]);
 
   async function toggleNativePush(){
@@ -290,8 +288,10 @@ export default function TeamChatPage(){
   useEffect(()=>{
     if (!current || !/^[0-9a-f-]{36}$/i.test(current.id)) return;
     void loadMessages(current.id);
+    const onMessage=(event:Event)=>{if((event as CustomEvent<string>).detail===current.id)void loadMessages(current.id,true);};
+    window.addEventListener("solstone-chat-message",onMessage);
     const interval=setInterval(()=>void loadMessages(current.id,true),6000);
-    return ()=>clearInterval(interval);
+    return ()=>{clearInterval(interval);window.removeEventListener("solstone-chat-message",onMessage);};
   },[current?.id,loadMessages]);
 
   // Auto-translate recent text only. Original is always available.
@@ -429,8 +429,6 @@ export default function TeamChatPage(){
 
   function settings(key:string,value:boolean){
     localStorage.setItem(key,String(value));
-    if(key==="solstone_chat_sound")setSound(value);
-    if(key==="solstone_chat_voice")setVoice(value);
     if(key==="solstone_chat_auto_translate")setAutoTranslate(value);
     if(key==="solstone_chat_auto_translate"&&value)translateAttempted.current.clear();
   }
@@ -497,10 +495,6 @@ export default function TeamChatPage(){
 
       {showChatSettings && <div className="tc-settings tc-settings-open">
         {nativeAvailable && <button type="button" disabled={pushBusy} aria-pressed={pushEnabled} onClick={()=>void toggleNativePush()}>{pushBusy?"…":pushEnabled?t.pushOff:t.pushOn}</button>}
-        <label><input type="checkbox" checked={sound}
-          onChange={(e)=>settings("solstone_chat_sound",e.target.checked)}/> 🔔 {t.sound}</label>
-        <label><input type="checkbox" checked={voice}
-          onChange={(e)=>settings("solstone_chat_voice",e.target.checked)}/> 🔊 {t.voice}</label>
         <label><input type="checkbox" checked={autoTranslate}
           onChange={(e)=>settings("solstone_chat_auto_translate",e.target.checked)}/> 🌐 {t.autoTranslate}</label>
         <label className="tc-lang">
