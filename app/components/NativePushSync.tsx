@@ -26,7 +26,7 @@ export default function NativePushSync(){
   const [lang,setLang]=useState<keyof typeof labels>("de");
   const t=labels[lang],p=intro[lang];
   useEffect(()=>{
-    if(loggedOut){void clearNativePushBinding().catch(()=>{});setEnabled(false);setShowConsent(false);setChecked(false);return;}
+    if(loggedOut){void clearNativePushBinding().catch(()=>{});setEnabled(false);setShowConsent(false);setChecked(false);sessionStorage.removeItem(consentKey);return;}
     if(path==="/dashboard"){
       setLang(readAppLanguage());
       const saved=localStorage.getItem(consentKey)==="true";
