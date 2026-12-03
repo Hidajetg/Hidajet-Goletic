@@ -52,7 +52,7 @@ async function accessToken(c: Credentials) {
 }
 
 /** Receives only server-authorized recipients; no message contents or employee names leave the server. */
-export async function notifyNativeWorkers(ids: string[], kind: Kind) {
+export async function notifyNativeWorkers(ids: string[], kind: Kind, category: "chat"|"arbeitsinfo" = "chat") {
   const config = credentials();
   if (!config || !ids.length) return;
   try {
@@ -72,7 +72,7 @@ export async function notifyNativeWorkers(ids: string[], kind: Kind) {
       await Promise.allSettled(data.slice(i,i+20).map(async d=>{
         const r=await fetch("https://fcm.googleapis.com/v1/projects/"+config.project_id+"/messages:send",{
           method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+bearer},
-          body:JSON.stringify({message:{token:d.token,data:{kind,binding:d.binding,expires},
+          body:JSON.stringify({message:{token:d.token,data:{kind,category,binding:d.binding,expires},
             android:{priority:"HIGH",ttl:kind==="call"?"25s":"120s"}}}),
           signal:AbortSignal.timeout(5000),redirect:"error",
         });

@@ -35,3 +35,18 @@ export async function notifyAuthorizedChatRoom(room:ChatRoom,senderId:string){
     await notifyNativeWorkers(ids,"chat");
   }catch{console.error("Solstone authorized native push failed");}
 }
+
+export async function notifyScheduledArbeitsinfo(siteId:string,senderId:string){
+  try{
+    const {data:assignments,error}=await supabaseAdmin.from("work_calendar").select("worker_name").eq("datum",currentViennaDate()).eq("baustelle_id",siteId);
+    if(error)throw error;
+    const names=[...new Set((assignments??[]).map(a=>String(a.worker_name)))];
+    if(!names.length)return;
+    const {data:workers,error:workerError}=await supabaseAdmin.from("workers").select("id,name").eq("active",true).in("name",names);
+    if(workerError)throw workerError;
+    const counts=new Map<string,number>();
+    for(const w of workers??[])counts.set(String(w.name),(counts.get(String(w.name))??0)+1);
+    const recipients=(workers??[]).filter(w=>String(w.id)!==senderId&&counts.get(String(w.name))===1).map(w=>String(w.id));
+    await notifyNativeWorkers(recipients,"chat","arbeitsinfo");
+  }catch{console.error("Solstone Arbeitsinfo native dispatch failed");}
+}

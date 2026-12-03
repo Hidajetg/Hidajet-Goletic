@@ -1027,23 +1027,35 @@ export default function ArbeitsinfoPage() {
     setTaskDescription(currentText ? `${currentText}\n${line}` : line);
   }
 
+  async function notifyArbeitsinfo(table: string, ids: Array<string|number>) {
+    if (!ids.length) return;
+    try {
+      const response=await fetch("/api/notification-events",{
+        method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({table,ids:ids.map(String)}),keepalive:true
+      });
+      if(!response.ok) console.warn("Arbeitsinfo notification not dispatched",response.status);
+    } catch { console.warn("Arbeitsinfo notification unavailable"); }
+  }
+
   async function addTask() {
     if (!taskDescription.trim()) {
       alert("Bitte Arbeitsauftrag eingeben.");
       return;
     }
 
-    const { error } = await supabase.from("arbeitsinfo_tasks").insert({
+    const { data: savedTask, error } = await supabase.from("arbeitsinfo_tasks").insert({
       baustelle_id: Number(baustelleId),
       room_id: taskRoomId ? Number(taskRoomId) : null,
       opis: taskDescription,
-    });
+    }).select("id");
 
     if (error) {
       alert("Fehler beim Speichern: " + error.message);
       return;
     }
 
+    void notifyArbeitsinfo("arbeitsinfo_tasks",(savedTask??[]).map(r=>r.id));
     setTaskRoomId("");
     setTaskDescription("");
     setShowTaskForm(false);
@@ -1116,13 +1128,14 @@ export default function ArbeitsinfoPage() {
       };
     });
 
-    const { error } = await supabase.from("arbeitsinfo_materials").insert(rows);
+    const { data: savedMaterials,error } = await supabase.from("arbeitsinfo_materials").insert(rows).select("id");
 
     if (error) {
       alert("Fehler beim Speichern der Materialien: " + error.message);
       return;
     }
 
+    void notifyArbeitsinfo("arbeitsinfo_materials",(savedMaterials??[]).map(r=>r.id));
     setSelectedMaterials({
       ...selectedMaterials,
       [moduleKey]: [],
@@ -1201,6 +1214,7 @@ export default function ArbeitsinfoPage() {
       }
     }
 
+    void notifyArbeitsinfo("arbeitsinfo_tiles",[tileData.id]);
     setTileName("");
     setTileStorage("");
     setTileQuantity("");
@@ -1255,13 +1269,14 @@ export default function ArbeitsinfoPage() {
       kolicina: toolQuantities[toolName] || "",
     }));
 
-    const { error } = await supabase.from("arbeitsinfo_tools").insert(rows);
+    const { data: savedTools,error } = await supabase.from("arbeitsinfo_tools").insert(rows).select("id");
 
     if (error) {
       alert("Fehler beim Speichern der Werkzeuge: " + error.message);
       return;
     }
 
+    void notifyArbeitsinfo("arbeitsinfo_tools",(savedTools??[]).map(r=>r.id));
     setSelectedTools([]);
     setToolQuantities({});
     setShowToolsForm(false);
@@ -1360,6 +1375,7 @@ export default function ArbeitsinfoPage() {
     const description = fileTitle.trim();
     const failed: { index: number; file: File; error: string }[] = [];
     let saved = 0;
+    const savedFileIds: Array<string|number> = [];
     let completed = 0;
     let next = 0;
     let preparation: Promise<void> = Promise.resolve();
@@ -1383,20 +1399,21 @@ export default function ArbeitsinfoPage() {
         if (uploadError) throw uploadError;
         uploaded = true;
         publicUrl = supabase.storage.from("arbeitsinfo-files").getPublicUrl(filePath).data.publicUrl;
-        const { error: insertError } = await supabase.from("arbeitsinfo_files").insert({
+        const { data: savedFile,error: insertError } = await supabase.from("arbeitsinfo_files").insert({
           baustelle_id: Number(baustelleId),
           title: description ? (batch.length === 1 ? description : `${description} – ${original.name}`) : original.name,
           file_url: publicUrl,
           file_type: file.type,
-        });
+        }).select("id");
         if (insertError) throw insertError;
+        savedFileIds.push(...(savedFile??[]).map(r=>r.id));
         saved++;
       } catch (error) {
         if (uploaded && publicUrl) {
           try {
             const { data: existing, error: lookupError } = await supabase
               .from("arbeitsinfo_files").select("id").eq("baustelle_id", baustelleId).eq("file_url", publicUrl).limit(1);
-            if (!lookupError && existing?.length) { saved++; return; }
+            if (!lookupError && existing?.length) { savedFileIds.push(...existing.map(r=>r.id));saved++; return; }
             if (!lookupError) await supabase.storage.from("arbeitsinfo-files").remove([filePath]);
           } catch { /* Keep the stored file when the database response is uncertain. */ }
         }
@@ -1416,7 +1433,7 @@ export default function ArbeitsinfoPage() {
       setSelectedFiles(failed.map(item => item.file));
       setFileMessage(`${saved}/${batch.length} · ${fileUi.saved}` + (failed.length ? "\n" + failed.map(item=>item.error).join("\n") : ""));
       if (!failed.length) setFileTitle("");
-      if (saved) await loadFiles();
+      if (saved) { void notifyArbeitsinfo("arbeitsinfo_files",savedFileIds); await loadFiles(); }
     } finally {
       setFileProgress("");
       setSavingFiles(false);
@@ -1444,16 +1461,17 @@ export default function ArbeitsinfoPage() {
       return;
     }
 
-    const { error } = await supabase.from("arbeitsinfo_notes").insert({
+    const { data: savedNote,error } = await supabase.from("arbeitsinfo_notes").insert({
       baustelle_id: Number(baustelleId),
       opis: noteText,
-    });
+    }).select("id");
 
     if (error) {
       alert("Fehler beim Speichern des Hinweises: " + error.message);
       return;
     }
 
+    void notifyArbeitsinfo("arbeitsinfo_notes",(savedNote??[]).map(r=>r.id));
     setNoteText("");
     setShowNoteForm(false);
     loadNotes();
