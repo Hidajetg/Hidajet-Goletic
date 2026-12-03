@@ -24,17 +24,19 @@ export function syncNativePush(prompt=false):Promise<void>{
     if(!native) throw Error("Android push nije dostupan.");
     if(!prompt&&!nativePushOptedIn()) return;
     const ready=await fetch("/api/team-chat/native-push",{cache:"no-store",credentials:"include"});
-    if(ready.status===401){await native.clear();throw Error("Prijava je istekla.");}
-    if(!ready.ok || !(await ready.json()).configured) throw Error("Android push još nije konfiguriran.");
+    if(ready.status===401){await native.clear();throw Error("PUSH_LOGIN_REQUIRED");}
+    if(!ready.ok) throw Error("PUSH_SERVER_UNAVAILABLE");
+    if(!(await ready.json()).configured) throw Error("PUSH_SERVER_NOT_CONFIGURED");
     const {token}=await native.registration({prompt});
-    if(!token) throw Error("Dozvoli obavijesti u Android postavkama.");
+    if(!token) throw Error("PUSH_DEVICE_PERMISSION_OR_TOKEN");
     const response=await fetch("/api/team-chat/native-push",{
       method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify({token}),
     });
-    if(!response.ok) throw Error("Registracija obavijesti nije uspjela.");
+    if(response.status===401) throw Error("PUSH_LOGIN_REQUIRED");
+    if(!response.ok) throw Error("PUSH_REGISTRATION_FAILED");
     const data=await response.json();
     if(epoch!==runEpoch || location.pathname.startsWith("/login")) {
-      await native.clear(); return;
+      await native.clear(); throw Error("PUSH_LOGIN_REQUIRED");
     }
     await native.bind({binding:data.binding,expiresAt:String(data.expiresAt),token});
     localStorage.setItem(optIn,"true");
