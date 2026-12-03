@@ -1,57 +1,35 @@
 "use client";
-
-import { useEffect, useRef } from "react";
-import { unlockNotificationAudio, playNotificationTone } from "../lib/notification-audio";
-import { supabase } from "../lib/supabase";
-
-export default function NotificationSound() {
-  const startedRef = useRef(false);
-
-  useEffect(() => {
-    const unlockAudio = () => unlockNotificationAudio();
-    document.addEventListener("pointerdown", unlockAudio, { passive: true });
-
-    const oldTitle = document.title;
-
-    function playSound() {
-      if (!playNotificationTone()) return;
-
-      document.title = "🔔 Nova informacija!";
-      setTimeout(() => {
-        document.title = oldTitle;
-      }, 5000);
-    }
-
-    const channel = supabase
-      .channel("global-app-notifications")
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-        },
-        () => {
-          if (!startedRef.current) return;
-
-          // Do not log potentially confidential row data.
-          playSound();
-        }
-      )
-      .subscribe((status) => {
-        console.log("Notification channel:", status);
-
-        if (status === "SUBSCRIBED") {
-          setTimeout(() => {
-            startedRef.current = true;
-          }, 1500);
-        }
-      });
-
-    return () => {
-      document.removeEventListener("pointerdown", unlockAudio);
-      supabase.removeChannel(channel);
+import {useEffect} from "react";
+import {usePathname} from "next/navigation";
+import {unlockNotificationAudio,playNotificationTone} from "../lib/notification-audio";
+export default function NotificationSound(){
+  const path=usePathname();
+  useEffect(()=>{
+    if(!path||path==="/"||path.startsWith("/login"))return;
+    let active=true,busy=false,userId="",initialized=false;
+    const seen=new Set<string>();
+    const unlock=()=>unlockNotificationAudio();
+    const poll=async()=>{
+      if(!active||busy||document.visibilityState!=="visible")return;
+      busy=true;
+      try{
+        const r=await fetch("/api/notification-events",{credentials:"include",cache:"no-store"});
+        if(!active||!r.ok)return;
+        const data=await r.json();
+        if(!active)return;
+        if(userId!==data.userId){seen.clear();initialized=false;userId=data.userId;}
+        const events:Array<{id:string}>=Array.isArray(data.events)?data.events:[];
+        if(initialized&&events.some(e=>!seen.has(e.id))&&localStorage.getItem("solstone_chat_sound")!=="false")playNotificationTone();
+        for(const e of events)seen.add(e.id);
+        if(seen.size>2000){seen.clear();for(const e of events)seen.add(e.id);}
+        initialized=true;
+      }catch{}finally{busy=false;}
     };
-  }, []);
-
+    document.addEventListener("pointerdown",unlock,{passive:true});
+    document.addEventListener("visibilitychange",poll);
+    void poll();
+    const interval=setInterval(poll,10000);
+    return()=>{active=false;clearInterval(interval);document.removeEventListener("visibilitychange",poll);document.removeEventListener("pointerdown",unlock);};
+  },[path]);
   return null;
 }

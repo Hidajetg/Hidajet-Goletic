@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "../../lib/supabase-admin";
-import { isSameOriginChatMutation, authorizedSiteIds, chatError, getChatUser } from "../../lib/team-chat";
+import { isSameOriginChatMutation, authorizedSiteIds, chatError, getChatUser, currentViennaDate } from "../../lib/team-chat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,6 +48,9 @@ export async function GET() {
   if (!user) return chatError("Prijava je istekla.", 401);
   try {
     const siteIds = await authorizedSiteIds(user);
+    const {data:today,error:todayError}=await supabaseAdmin.from("work_calendar").select("baustelle_id").eq("datum",currentViennaDate()).eq("worker_name",user.name);
+    if(todayError) throw todayError;
+    const notifySites=new Set((today??[]).map(row=>String(row.baustelle_id)));
     const [
       { data: sites, error: sitesError },
       { data: members, error: memberError },
@@ -121,7 +124,7 @@ export async function GET() {
     }
     rooms.sort((a,b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
     return NextResponse.json({
-      user, rooms, workers: (workers ?? []).filter(worker=>worker.active===true).map((worker) => ({
+      user, rooms, notificationSiteIds: [...notifySites], workers: (workers ?? []).filter(worker=>worker.active===true).map((worker) => ({
         id: String(worker.id), name: String(worker.name),
       })),
       unread: rooms.reduce((total,room) => total + room.unread,0),
