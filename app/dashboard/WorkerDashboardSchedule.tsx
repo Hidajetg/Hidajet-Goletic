@@ -61,6 +61,8 @@ export default function WorkerDashboardSchedule() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [nextData, setNextData] = useState<WeekData | null>(null);
+  const [quickData, setQuickData] = useState<WeekData | null>(null);
 
   useEffect(() => {
     const update = () => setLang(readAppLanguage("de"));
@@ -96,6 +98,23 @@ export default function WorkerDashboardSchedule() {
     return () => controller.abort();
   }, [selected, retry]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const get = async (url: string) => {
+      const res = await fetch(url, {cache:"no-store", credentials:"same-origin", signal:controller.signal});
+      if (!res.ok) throw Error("Schedule unavailable");
+      return await res.json() as WeekData;
+    };
+    void get("/api/worker/dashboard-schedule").then(async current => {
+      setQuickData(current);
+      const tomorrow = advance(current.today,1);
+      if (!current.week.includes(tomorrow) && new Date(tomorrow+"T12:00:00Z").getUTCDay() !== 0) {
+        setNextData(await get("/api/worker/dashboard-schedule?start="+tomorrow));
+      } else setNextData(null);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [retry]);
+
   const people = useMemo(() => {
     if (!data) return [];
     // Self first, then ONLY those colleagues disclosed by the server.
@@ -124,6 +143,18 @@ export default function WorkerDashboardSchedule() {
           <Link href="/kalendar">{t.calendar}</Link>
         </div>
       </header>
+      {quickData && <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6,padding:"6px 0"}}>
+        {[quickData.today,advance(quickData.today,1)].map((day,index) => {
+          const names = {de:["HEUTE","MORGEN"],ba:["DANAS","SUTRA"],uz:["BUGUN","ERTAGA"],cz:["DNES","ZÍTRA"],en:["TODAY","TOMORROW"]};
+          const source = quickData.week.includes(day) ? quickData : nextData?.week.includes(day) ? nextData : null;
+          const rows = Array.from(new Map((source?.rows || []).filter(r=>r.mine && r.date===day && r.siteId).map(r=>[r.siteId,r])).values());
+          return <div key={day} style={{border:"1px solid #555",borderRadius:8,padding:8,minWidth:0}}>
+            <strong style={{color:"#f97316"}}>{names[lang][index]} {day.slice(8)}.{day.slice(5,7)}.</strong>
+            {rows.map(r=><Link key={r.id} href={"/baustellen/"+encodeURIComponent(r.siteId!)} style={{display:"block",background:"#2563eb",color:"white",borderRadius:6,padding:8,marginTop:5,textDecoration:"none"}}>{r.site}</Link>)}
+            {!rows.length && <p className="solstone-small-muted">{source || new Date(day+"T12:00:00Z").getUTCDay()===0 ? t.noWork : t.loading}</p>}
+          </div>;
+        })}
+      </div>}
       {error && <p role="alert" className="solstone-small-error">{error}{" "}
         <button type="button" onClick={() => setRetry(n => n + 1)}
           style={{ background: "#223c5c", color: "white", border: "1px solid #57718a",
