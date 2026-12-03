@@ -312,6 +312,8 @@ export default function SatiPage() {
   const [productivityHours, setProductivityHours] = useState<number | null>(null);
   const [showDifferencePrompt, setShowDifferencePrompt] = useState(false);
   const [savingHours, setSavingHours] = useState(false);
+  const [savedHourId, setSavedHourId] = useState<number | null>(null);
+  const [savingMaterialResponse, setSavingMaterialResponse] = useState(false);
 
   const t = translations[lang];
   const materialText = materialReminderTranslations[lang];
@@ -466,6 +468,19 @@ export default function SatiPage() {
       sum + (String(item.jedinica || "").toLowerCase() === "h" ? Number(item.kolicina || 0) : 0), 0).toFixed(2));
   }
 
+  async function saveMaterialResponse(response: "enter" | "entered" | "none") {
+    if (!savedHourId || savingMaterialResponse) return;
+    setSavingMaterialResponse(true);
+    const { error } = await supabase.from("baustelle_hours")
+      .update({ material_response: response, material_response_at: new Date().toISOString() })
+      .eq("id", savedHourId);
+    setSavingMaterialResponse(false);
+    if (error) { alert(t.saveError); return; }
+    setShowMaterialReminder(false);
+    setSavedHourId(null);
+    if (response === "enter" && roomId) router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/material`);
+  }
+
   async function saveHours(acceptedDifference = false) {
     if (!radnik) {
       alert(t.selectWorker);
@@ -480,13 +495,21 @@ export default function SatiPage() {
     }
 
     const ukupno = calcHours();
-    if (roomId && !acceptedDifference) {
+    let checkedProductivity: number | null = null;
+    let acceptedActualDifference = false;
+    if (roomId) {
       try {
-        const productivity = await readProductivityHours();
-        setProductivityHours(productivity);
-        if (productivity !== null && Math.abs(ukupno - productivity) > 0.01) {
-          setShowDifferencePrompt(true);
-          return;
+        checkedProductivity = await readProductivityHours();
+        const { data: existingHours, error: existingError } = await supabase.from("baustelle_hours")
+          .select("sati, ukupno_sati").eq("baustelle_id", Number(baustelleId))
+          .eq("room_id", Number(roomId)).eq("radnik", radnik).eq("datum", datum);
+        if (existingError) throw existingError;
+        const previousHours = (existingHours || []).reduce((sum, item) => sum + Number(item.sati ?? item.ukupno_sati ?? 0), 0);
+        const difference = Number((previousHours + ukupno - (checkedProductivity ?? 0)).toFixed(2));
+        setProductivityHours(checkedProductivity);
+        if (checkedProductivity !== null && Math.abs(difference) > 0.01) {
+          if (!acceptedDifference) { setShowDifferencePrompt(true); return; }
+          acceptedActualDifference = true;
         }
       } catch {
         alert(productivityCheckText[lang].error);
@@ -519,7 +542,7 @@ export default function SatiPage() {
       }
     }
 
-    const { error } = await supabase.from("baustelle_hours").insert([
+    const { data: inserted, error } = await supabase.from("baustelle_hours").insert([
       {
         baustelle_id: Number(baustelleId),
         room_id: roomId ? Number(roomId) : null,
@@ -532,8 +555,11 @@ export default function SatiPage() {
         ukupno_sati: ukupno,
         sati: ukupno,
         opis_posla: "",
+        productivity_hours_at_save: checkedProductivity,
+        productivity_difference_accepted: acceptedActualDifference,
+        productivity_difference_accepted_at: acceptedActualDifference ? new Date().toISOString() : null,
       },
-    ]);
+    ]).select("id").single();
 
     if (error) {
       setSavingHours(false);
@@ -544,7 +570,8 @@ export default function SatiPage() {
     setSavingHours(false);
     setShowDifferencePrompt(false);
     playNotificationSound();
-    setShowMaterialReminder(Boolean(roomId));
+    setSavedHourId(inserted?.id ?? null);
+    setShowMaterialReminder(Boolean(roomId && inserted?.id));
 
     await loadHours();
   }
@@ -683,9 +710,9 @@ export default function SatiPage() {
         <div role="dialog" aria-modal="true" aria-label={materialReminderText[lang].question} style={styles.modalOverlay}>
           <div style={styles.modalCard}>
             <h2>{materialReminderText[lang].question}</h2>
-            <button style={styles.saveButton} onClick={() => router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/material`)}>{materialReminderText[lang].enter}</button>
-            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{materialReminderText[lang].entered}</button>
-            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{materialReminderText[lang].none}</button>
+            <button style={styles.saveButton} disabled={savingMaterialResponse} onClick={() => void saveMaterialResponse("enter")}>{materialReminderText[lang].enter}</button>
+            <button style={styles.modalButton} disabled={savingMaterialResponse} onClick={() => void saveMaterialResponse("entered")}>{materialReminderText[lang].entered}</button>
+            <button style={styles.modalButton} disabled={savingMaterialResponse} onClick={() => void saveMaterialResponse("none")}>{materialReminderText[lang].none}</button>
           </div>
         </div>
       )}
