@@ -250,6 +250,27 @@ export default function DashboardPage() {
     initializeDashboard();
   }, []);
 
+  useEffect(() => {
+    if (authLoading || authError || !workerName) return;
+    let active = true;
+    let busy = false;
+    const refresh = async () => {
+      if (!active || busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const response = await fetch("/api/info/inbox", { credentials: "same-origin", cache: "no-store" });
+        if (response.ok && active) {
+          const data = await response.json();
+          if (active && Array.isArray(data.messages)) setMessages(data.messages);
+        }
+      } catch {} finally { busy = false; }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { active = false; clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [authLoading, authError, workerName]);
+
   async function initializeDashboard() {
     setAuthLoading(true);
 
@@ -376,29 +397,15 @@ export default function DashboardPage() {
     return `${year}-${month}-${day}`;
   }
 
-  async function loadMessages(currentWorkerId: string) {
-    let query = supabase
-      .from("info_messages")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (currentWorkerId) {
-      query = query.or(
-        `visible_to_all.eq.true,target_worker_id.eq.${currentWorkerId}`
-      );
-    } else {
-      query = query.eq("visible_to_all", true);
+  async function loadMessages(_currentWorkerId: string) {
+    try {
+      const response = await fetch("/api/info/inbox", { credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) throw Error("Info inbox unavailable");
+      const data = await response.json();
+      setMessages(Array.isArray(data.messages) ? data.messages : []);
+    } catch (error) {
+      console.error("Info inbox unavailable");
     }
-
-    const { data, error } = await query;
-
-    if (error) {
-      console.error("Greška kod učitavanja info poruka:", error);
-      setMessages([]);
-      return;
-    }
-
-    setMessages(data || []);
   }
 
   async function loadTodayPlans(name: string, adminStatus: boolean) {

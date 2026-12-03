@@ -16,14 +16,14 @@ async function identity() {
   return raw && session && chat && user && String(session.id)===user.id && String(chat.id)===user.id ? {raw,session:{...session,exp:Math.min(session.exp,chat.exp)},user} : null;
 }
 export async function GET() {
-  if (!await identity()) return chatError("Prijava je istekla.",401);
+  if (!await identity()) {console.warn("Solstone push registration: authentication required");return chatError("Prijava je istekla.",401);}
   return NextResponse.json({configured:nativePushConfigured()},{headers:noStore});
 }
 export async function POST(request:NextRequest) {
   if(!isSameOriginChatMutation(request)) return chatError("Neispravan zahtjev.",403);
   const auth=await identity();
-  if(!auth) return chatError("Prijava je istekla.",401);
-  if(!nativePushConfigured()) return chatError("Android push nije konfiguriran.",503);
+  if(!auth) {console.warn("Solstone push registration: authentication required");return chatError("Prijava je istekla.",401);}
+  if(!nativePushConfigured()) {console.warn("Solstone push registration: server configuration unavailable");return chatError("Android push nije konfiguriran.",503);}
   try {
     const body=await request.json();
     const token=typeof body.token==="string"?body.token:"";
@@ -33,7 +33,7 @@ export async function POST(request:NextRequest) {
       token,worker_id:Number(auth.user.id),session_hash:sessionHash(auth.raw),binding,
       expires_at:new Date(auth.session.exp).toISOString(),updated_at:new Date().toISOString(),
     },{onConflict:"token"});
-    if(error) throw error;
+    if(error) {console.warn("Solstone push registration: database rejected request",error.code);throw error;}
     return NextResponse.json({binding,expiresAt:auth.session.exp},{headers:noStore});
   } catch { return chatError("Registracija obavijesti nije uspjela.",503); }
 }

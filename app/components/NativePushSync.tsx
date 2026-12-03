@@ -13,7 +13,7 @@ en:{on:"Enable notifications",off:"Disable notifications",ready:"Notifications e
 export default function NativePushSync(){
   const path=usePathname();
   const loggedOut=!path||path==="/"||path.startsWith("/login");
-  const [available,setAvailable]=useState(false),[configured,setConfigured]=useState(false),[enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const [available,setAvailable]=useState(false),[configured,setConfigured]=useState(false),[enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [lang,setLang]=useState<keyof typeof labels>("de");
   const t=labels[lang];
   useEffect(()=>{
@@ -37,18 +37,18 @@ export default function NativePushSync(){
     return()=>{active=false;document.removeEventListener("visibilitychange",refresh);clearInterval(interval);};
   },[loggedOut,path]);
   const toggle=async()=>{
-    setBusy(true);setError(false);
+    setBusy(true);setError("");
     try{
       if(enabled){await disableNativePush();setEnabled(false);}
       else{await syncNativePush(true);setEnabled(true);}
-    }catch{setError(true);}
+    }catch(e){setError(e instanceof Error?e.message:t.error);setEnabled(false);}
     finally{setBusy(false);}
   };
   if(loggedOut||path!=="/dashboard")return null;
   return <div style={{margin:"8px auto",padding:"8px 12px",maxWidth:720,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
     {available&&<button type="button" disabled={busy||!configured} aria-pressed={enabled} onClick={()=>void toggle()} style={{border:"1px solid #888",padding:"6px 10px",borderRadius:8}}>{busy?"…":!configured?t.config:enabled?"🔔 "+t.off:"🔔 "+t.on}</button>}
     {available&&enabled&&<small>{t.ready}</small>}
-    {error&&<small role="alert">{t.error}</small>}
-    <button type="button" style={{border:"1px solid #888",padding:"6px 10px",borderRadius:8}} onClick={()=>{const a=new Audio("/sounds/notification.mp3");void a.play().catch(()=>setError(true));}}>♪ {t.test}</button>
+    {error&&<small role="alert">{error}</small>}
+    <button type="button" style={{border:"1px solid #888",padding:"6px 10px",borderRadius:8}} onClick={()=>{const a=new Audio("/sounds/notification.mp3");void a.play().catch(()=>setError(t.error));}}>♪ {t.test}</button>
   </div>;
 }
