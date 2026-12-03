@@ -10,26 +10,39 @@ uz:{on:"Xabarlarni yoqish",off:"Xabarlarni o‘chirish",ready:"Xabarlar faol",er
 cz:{on:"Zapnout oznámení",off:"Vypnout oznámení",ready:"Oznámení aktivní",error:"Aktivace se nezdařila. Zkontrolujte oprávnění a přihlášení.",config:"Pro push je nutná aktualizace aplikace.",test:"Vyzkoušet zvuk"},
 en:{on:"Enable notifications",off:"Disable notifications",ready:"Notifications enabled",error:"Activation failed. Check Android permissions and sign-in.",config:"This app version needs an update for push.",test:"Test sound"}
 };
+const consentKey="solstone_notification_consent_v1";
+const intro={
+de:{title:"Solstone-Benachrichtigungen",body:"Möchtest du Töne und Benachrichtigungen für Arbeitsinfo und Nachrichten aktivieren?",later:"Später",pending:"Ton aktiviert. Push ist noch nicht aktiv.",web:"Ton in der geöffneten App aktiviert. Push ist auf diesem Gerät noch nicht eingerichtet."},
+ba:{title:"Solstone obavijesti",body:"Želiš li uključiti zvuk i obavijesti za Arbeitsinfo i poruke?",later:"Kasnije",pending:"Zvuk uključen. Push još nije aktivan.",web:"Zvuk u otvorenoj aplikaciji je uključen. Push još nije podešen na ovom uređaju."},
+uz:{title:"Solstone xabarlari",body:"Ish ma’lumotlari va xabarlar uchun ovoz va bildirishnomalarni yoqasizmi?",later:"Keyinroq",pending:"Ovoz yoqildi. Push hali faol emas.",web:"Ilova ochiq bo‘lganda ovoz yoqildi. Bu qurilmada push hali sozlanmagan."},
+cz:{title:"Oznámení Solstone",body:"Chcete zapnout zvuk a oznámení pro pracovní informace a zprávy?",later:"Později",pending:"Zvuk je zapnutý. Push zatím není aktivní.",web:"Zvuk v otevřené aplikaci je zapnutý. Push zatím není nastaven."},
+en:{title:"Solstone notifications",body:"Enable sounds and notifications for work information and messages?",later:"Later",pending:"Sound enabled. Push is not active yet.",web:"Sound is enabled in the open app. Push is not set up on this device yet."}
+};
 export default function NativePushSync(){
   const path=usePathname();
   const loggedOut=!path||path==="/"||path.startsWith("/login");
-  const [available,setAvailable]=useState(false),[configured,setConfigured]=useState(false),[enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const [available,setAvailable]=useState(false),[enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const [showConsent,setShowConsent]=useState(false),[accepted,setAccepted]=useState(false),[checked,setChecked]=useState(false);
   const [lang,setLang]=useState<keyof typeof labels>("de");
-  const t=labels[lang];
+  const t=labels[lang],p=intro[lang];
   useEffect(()=>{
-    if(loggedOut){void clearNativePushBinding().catch(()=>{});setEnabled(false);return;}
+    if(loggedOut){void clearNativePushBinding().catch(()=>{});setEnabled(false);setShowConsent(false);setChecked(false);return;}
+    if(path==="/dashboard"){
+      setLang(readAppLanguage());
+      const saved=localStorage.getItem(consentKey)==="true";
+      setAccepted(saved);setShowConsent(!saved&&sessionStorage.getItem(consentKey)!=="later");
+      setChecked(true);
+    }
     let active=true;
     const refresh=async()=>{
       if(document.visibilityState!=="visible")return;
-      setLang(readAppLanguage());
       const native=nativePushBridge();
-      if(!native){if(active)setAvailable(false);return;}
+      if(!native){if(active){setAvailable(false);setEnabled(false);}return;}
       if(active)setAvailable(true);
-      try{
-        if(nativePushOptedIn())await syncNativePush();
-        const status=await native.status();
-        if(active){setConfigured(status.configured);setEnabled(status.enabled);}
-      }catch{const status=await native.status().catch(()=>null);if(active&&status){setConfigured(status.configured);setEnabled(status.enabled);}}
+      if(nativePushOptedIn()) {
+        try{await syncNativePush();if(active)setEnabled(true);}
+        catch{if(active)setEnabled(false);}
+      }else if(active)setEnabled(false);
     };
     void refresh();
     document.addEventListener("visibilitychange",refresh);
@@ -37,18 +50,37 @@ export default function NativePushSync(){
     return()=>{active=false;document.removeEventListener("visibilitychange",refresh);clearInterval(interval);};
   },[loggedOut,path]);
   const toggle=async()=>{
+    if(busy)return;
     setBusy(true);setError(false);
     try{
       if(enabled){await disableNativePush();setEnabled(false);}
       else{await syncNativePush(true);setEnabled(true);}
-    }catch{setError(true);}
+    }catch{setError(true);setEnabled(false);}
     finally{setBusy(false);}
   };
-  if(loggedOut||path!=="/dashboard")return null;
-  return <div style={{margin:"8px auto",padding:"8px 12px",maxWidth:720,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-    {available&&<button type="button" disabled={busy||!configured} aria-pressed={enabled} onClick={()=>void toggle()} style={{border:"1px solid #888",padding:"6px 10px",borderRadius:8}}>{busy?"…":!configured?t.config:enabled?"🔔 "+t.off:"🔔 "+t.on}</button>}
-    {available&&enabled&&<small>{t.ready}</small>}
-    {error&&<small role="alert">{t.error}</small>}
-    <button type="button" style={{border:"1px solid #888",padding:"6px 10px",borderRadius:8}} onClick={()=>{const a=new Audio("/sounds/notification.mp3");void a.play().catch(()=>setError(true));}}>♪ {t.test}</button>
-  </div>;
+  const accept=()=>{
+    localStorage.setItem(consentKey,"true");
+    localStorage.setItem("solstone_chat_sound","true");
+    sessionStorage.removeItem(consentKey);
+    setAccepted(true);setShowConsent(false);
+    const audio=new Audio("/sounds/notification.mp3");
+    void audio.play().catch(()=>{});
+    if(nativePushBridge()&&!enabled)void toggle();
+  };
+  const later=()=>{sessionStorage.setItem(consentKey,"later");setShowConsent(false);};
+  if(loggedOut||path!=="/dashboard"||!checked)return null;
+  return <>
+    {showConsent&&<div role="dialog" aria-label={p.title} style={{position:"fixed",zIndex:10000,left:"50%",top:"22%",transform:"translateX(-50%)",width:"calc(100% - 32px)",maxWidth:360,background:"#1c2938",color:"#fff",border:"1px solid #64748b",borderRadius:14,padding:18,boxShadow:"0 8px 30px #0008"}}>
+      <strong>🔔 {p.title}</strong><p style={{margin:"10px 0 16px",fontSize:15}}>{p.body}</p>
+      <div style={{display:"flex",justifyContent:"flex-end",gap:10}}>
+        <button type="button" onClick={later} style={{padding:"8px 12px",borderRadius:8,border:"1px solid #64748b"}}>{p.later}</button>
+        <button type="button" onClick={accept} style={{padding:"8px 20px",borderRadius:8,background:"#ea7b24",color:"#111",fontWeight:700}}>OK</button>
+      </div>
+    </div>}
+    {accepted&&available&&!enabled&&<div style={{margin:"8px auto",padding:"8px 12px",maxWidth:720,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+      <small role="status">{error?t.error:p.pending}</small>
+      <button type="button" disabled={busy} onClick={()=>void toggle()} style={{border:"1px solid #888",padding:"6px 10px",borderRadius:8}}>{busy?"…":t.on}</button>
+    </div>}
+    {accepted&&!available&&<small style={{margin:"6px auto",padding:"0 12px"}}>{p.web}</small>}
+  </>;
 }
