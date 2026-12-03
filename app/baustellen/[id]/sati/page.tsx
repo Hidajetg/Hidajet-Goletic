@@ -229,6 +229,7 @@ export default function SatiPage() {
   const [pauza, setPauza] = useState("0.5");
 
   const [sati, setSati] = useState<any[]>([]);
+  const [showMaterialReminder, setShowMaterialReminder] = useState(false);
 
   const t = translations[lang];
 
@@ -430,6 +431,7 @@ export default function SatiPage() {
     }
 
     playNotificationSound();
+    setShowMaterialReminder(Boolean(roomId));
 
     await loadHours();
   }
@@ -535,6 +537,17 @@ export default function SatiPage() {
         </button>
       </section>
 
+      {showMaterialReminder && roomId && (
+        <div role="dialog" aria-modal="true" aria-label="Material" style={styles.modalOverlay}>
+          <div style={styles.modalCard}>
+            <h2>{lang === "de" ? "Hast du das Material erfasst?" : lang === "en" ? "Have you recorded the material?" : "Da li ste unijeli materijal?"}</h2>
+            <button style={styles.saveButton} onClick={() => router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/material`)}>{lang === "de" ? "Material erfassen" : "Unesi materijal"}</button>
+            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{lang === "de" ? "Bereits erfasst" : "Unio sam materijal"}</button>
+            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{lang === "de" ? "Kein Material" : "Nema materijala"}</button>
+          </div>
+        </div>
+      )}
+
       <section style={styles.box}>
         <h2>{t.recordedHours}</h2>
 
@@ -591,6 +604,9 @@ export default function SatiPage() {
 }
 
 const styles: any = {
+  modalOverlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.82)", display: "flex", justifyContent: "center", alignItems: "center", padding: "20px", zIndex: 1000 },
+  modalCard: { background: "#151515", border: "1px solid #444", borderRadius: "16px", padding: "24px", width: "100%", maxWidth: "400px", display: "grid", gap: "14px" },
+  modalButton: { background: "#333", color: "white", border: "1px solid #555", borderRadius: "10px", padding: "15px", fontWeight: "bold", cursor: "pointer" },
   page: {
     background: "#000",
     minHeight: "100vh",
