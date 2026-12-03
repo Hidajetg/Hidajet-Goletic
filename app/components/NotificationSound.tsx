@@ -4,8 +4,9 @@ import {usePathname} from "next/navigation";
 import {unlockNotificationAudio,playNotificationTone} from "../lib/notification-audio";
 export default function NotificationSound(){
   const path=usePathname();
+  const loggedOut=!path||path==="/"||path.startsWith("/login");
   useEffect(()=>{
-    if(!path||path==="/"||path.startsWith("/login"))return;
+    if(loggedOut)return;
     let active=true,busy=false,userId="",initialized=false;
     const seen=new Set<string>();
     const unlock=()=>unlockNotificationAudio();
@@ -30,6 +31,6 @@ export default function NotificationSound(){
     void poll();
     const interval=setInterval(poll,10000);
     return()=>{active=false;clearInterval(interval);document.removeEventListener("visibilitychange",poll);document.removeEventListener("pointerdown",unlock);};
-  },[path]);
+  },[loggedOut]);
   return null;
 }

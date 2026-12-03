@@ -8,7 +8,7 @@ type NativePush = {
 const optIn="solstone_native_push_enabled";
 export function nativePushBridge():NativePush|null {
   if(typeof window==="undefined") return null;
-  let host=window;
+  let host: Window=window;
   try { if(window.parent!==window && window.parent.location.origin===window.location.origin) host=window.parent; } catch {}
   const c=(host as Window & {Capacitor?:{getPlatform?:()=>string;isPluginAvailable?:(name:string)=>boolean;Plugins?:{SolstonePush?:NativePush}}}).Capacitor;
   return c?.getPlatform?.()==="android" && c.isPluginAvailable?.("SolstonePush") ? c.Plugins?.SolstonePush??null : null;
