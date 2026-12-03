@@ -13,6 +13,10 @@ export function nativePushBridge():NativePush|null {
   const c=(host as Window & {Capacitor?:{getPlatform?:()=>string;isPluginAvailable?:(name:string)=>boolean;Plugins?:{SolstonePush?:NativePush}}}).Capacitor;
   return c?.getPlatform?.()==="android" && c.isPluginAvailable?.("SolstonePush") ? c.Plugins?.SolstonePush??null : null;
 }
+export type PushFailureCode="native"|"login"|"server"|"permission"|"token"|"register"|"bind"|"network";
+export class PushActivationError extends Error {
+  constructor(public readonly code:PushFailureCode){super(code);this.name="PushActivationError";}
+}
 let pending:Promise<void>|null=null;
 let epoch=0;
 // Try silent registration unless a user explicitly disabled push. OS permission remains required.
@@ -22,22 +26,23 @@ export function syncNativePush(prompt=false):Promise<void>{
   const runEpoch=epoch;
   pending=(async()=>{
     const native=nativePushBridge();
-    if(!native) throw Error("Android push nije dostupan.");
+    if(!native) throw new PushActivationError("native");
     if(!prompt&&!nativePushOptedIn()) return;
-    const ready=await fetch("/api/team-chat/native-push",{cache:"no-store",credentials:"include"});
-    if(ready.status===401){await native.clear();throw Error("Prijava je istekla.");}
-    if(!ready.ok || !(await ready.json()).configured) throw Error("Android push još nije konfiguriran.");
-    const {token}=await native.registration({prompt});
-    if(!token) throw Error("Dozvoli obavijesti u Android postavkama.");
+    const ready=await fetch("/api/team-chat/native-push",{cache:"no-store",credentials:"include"}).catch(()=>{throw new PushActivationError("network");});
+    if(ready.status===401){await native.clear().catch(()=>{});throw new PushActivationError("login");}
+    if(!ready.ok || !(await ready.json()).configured) throw new PushActivationError("server");
+    const {token}=await native.registration({prompt}).catch(()=>{throw new PushActivationError("token");});
+    if(!token) throw new PushActivationError("permission");
     const response=await fetch("/api/team-chat/native-push",{
       method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify({token}),
-    });
-    if(!response.ok) throw Error("Registracija obavijesti nije uspjela.");
+    }).catch(()=>{throw new PushActivationError("network");});
+    if(response.status===401)throw new PushActivationError("login");
+    if(!response.ok)throw new PushActivationError("register");
     const data=await response.json();
     if(epoch!==runEpoch || location.pathname.startsWith("/login")) {
       await native.clear(); return;
     }
-    await native.bind({binding:data.binding,expiresAt:String(data.expiresAt),token});
+    await native.bind({binding:data.binding,expiresAt:String(data.expiresAt),token}).catch(()=>{throw new PushActivationError("bind");});
     localStorage.setItem(optIn,"true");
   })().finally(()=>{pending=null;});
   return pending;
