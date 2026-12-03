@@ -146,6 +146,15 @@ function cleanText(value: any) {
 
 export default function RoomMaterialPage() {
   const [lang, setLang] = useState<AppLanguage>("de");
+  const [verifiedWorker, setVerifiedWorker] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => {
+    fetch("/api/auth/login", { credentials: "include", cache: "no-store" })
+      .then(async r => { if (!r.ok) throw new Error("Login required"); return r.json(); })
+      .then(data => setVerifiedWorker(data.user ? { id: String(data.user.id), name: String(data.user.name) } : null))
+      .catch(() => setVerifiedWorker(null));
+  }, []);
+  const actorFields = () => verifiedWorker ? { entered_by_worker_id: verifiedWorker.id, entered_by_worker_name: verifiedWorker.name } : null;
+  const requireActor = () => { if (verifiedWorker) return true; alert("Prijava nije potvrđena. Prijavi se ponovo prije unosa materijala."); return false; };
   const t = materialTranslations[lang];
   const params = useParams();
 
@@ -357,6 +366,7 @@ export default function RoomMaterialPage() {
   }
 
   async function dodajKataloskiMaterijal(material: any) {
+    if (!requireActor()) return;
     const kolicina = kolicine[material.id];
 
     if (!kolicina || toNumber(kolicina) <= 0) {
@@ -379,8 +389,7 @@ export default function RoomMaterialPage() {
     if (existing) {
       const { error } = await supabase
         .from("room_material")
-        .update({
-          kolicina: toNumber(existing.kolicina) + toNumber(kolicina),
+        .update({ ...actorFields(), kolicina: toNumber(existing.kolicina) + toNumber(kolicina),
         })
         .eq("id", existing.id);
 
@@ -395,7 +404,9 @@ export default function RoomMaterialPage() {
           material_id: Number(material.id),
           kolicina: toNumber(kolicina),
           custom_naziv: null,
+          ...actorFields(),
           custom_jedinica: null,
+          ...actorFields(),
         },
       ]);
 
@@ -411,6 +422,7 @@ export default function RoomMaterialPage() {
   }
 
   async function dodajKeramiku() {
+    if (!requireActor()) return;
     if (
       !keramikaNaziv.trim() ||
       !keramikaKolicina ||
@@ -428,7 +440,9 @@ export default function RoomMaterialPage() {
         material_id: null,
         kolicina: toNumber(keramikaKolicina),
         custom_naziv: naziv,
+          ...actorFields(),
         custom_jedinica: "paket",
+          ...actorFields(),
       },
     ]);
 
@@ -444,6 +458,7 @@ export default function RoomMaterialPage() {
   }
 
   async function dodajDodatak() {
+    if (!requireActor()) return;
     if (
       !dodatakNaziv.trim() ||
       !dodatakJedinica ||
@@ -460,7 +475,9 @@ export default function RoomMaterialPage() {
         material_id: null,
         kolicina: toNumber(dodatakKolicina),
         custom_naziv: dodatakNaziv.trim(),
+          ...actorFields(),
         custom_jedinica: dodatakJedinica,
+          ...actorFields(),
       },
     ]);
 
@@ -477,6 +494,7 @@ export default function RoomMaterialPage() {
   }
 
   async function dodajSlobodniMaterijal() {
+    if (!requireActor()) return;
     if (
       !slobodniNaziv.trim() ||
       !slobodnaJedinica ||
@@ -493,7 +511,9 @@ export default function RoomMaterialPage() {
         material_id: null,
         kolicina: toNumber(slobodnaKolicina),
         custom_naziv: slobodniNaziv.trim(),
+          ...actorFields(),
         custom_jedinica: slobodnaJedinica,
+          ...actorFields(),
       },
     ]);
 
@@ -514,6 +534,7 @@ export default function RoomMaterialPage() {
     trenutna: number,
     promjena: number
   ) {
+    if (!requireActor()) return;
     const novaKolicina = toNumber(trenutna) + promjena;
 
     if (novaKolicina <= 0) {
@@ -523,7 +544,7 @@ export default function RoomMaterialPage() {
 
     const { error } = await supabase
       .from("room_material")
-      .update({ kolicina: novaKolicina })
+      .update({ ...actorFields(), kolicina: novaKolicina })
       .eq("id", id);
 
     if (error) {
@@ -535,6 +556,7 @@ export default function RoomMaterialPage() {
   }
 
   async function obrisiMaterijal(id: number) {
+    if (!requireActor()) return;
     const potvrda = confirm(t.deleteConfirm);
 
     if (!potvrda) return;
