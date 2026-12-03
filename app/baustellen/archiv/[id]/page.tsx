@@ -1010,52 +1010,6 @@ export default function ArchivBerichtPage() {
     }
   }
 
-  async function convertImageBlobToJpeg(sourceBlob: Blob) {
-    const sourceType = String(sourceBlob.type || "").toLowerCase();
-
-    if (sourceType === "image/jpeg" || sourceType === "image/jpg") {
-      return sourceBlob;
-    }
-
-    if (typeof createImageBitmap !== "function") {
-      throw new Error("JPEG-Konvertierung wird von diesem Browser nicht unterstützt.");
-    }
-
-    const bitmap = await createImageBitmap(sourceBlob);
-
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-
-      const context = canvas.getContext("2d");
-
-      if (!context) {
-        throw new Error("Das Bild konnte nicht verarbeitet werden.");
-      }
-
-      context.fillStyle = "#ffffff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(bitmap, 0, 0);
-
-      return await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (jpegBlob) => {
-            if (jpegBlob) {
-              resolve(jpegBlob);
-            } else {
-              reject(new Error("Das Bild konnte nicht als JPG gespeichert werden."));
-            }
-          },
-          "image/jpeg",
-          0.92,
-        );
-      });
-    } finally {
-      bitmap.close();
-    }
-  }
-
   function getZipImageFileName(
     photo: any,
     index: number,
@@ -1096,26 +1050,10 @@ export default function ArchivBerichtPage() {
 
     seenUrls.add(url);
 
-    const response = await fetch(url, {
-      method: "GET",
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      throw new Error(`Bild konnte nicht geladen werden (${response.status}).`);
-    }
-
-    const sourceBlob = await response.blob();
-    let outputBlob = sourceBlob;
-    let extension = getImageExtension(url, sourceBlob.type);
-
-    try {
-      outputBlob = await convertImageBlobToJpeg(sourceBlob);
-      extension = "jpg";
-    } catch {
-      // Falls ein seltenes Format nicht konvertiert werden kann,
-      // bleibt die Originaldatei mit ihrer ursprünglichen Endung erhalten.
-    }
+    const sourceBlob = await fetchImageBlobWithRetry(url);
+    // Archive downloads retain original bytes and format, unlike PDF print copies.
+    const outputBlob = sourceBlob;
+    const extension = getImageExtension(url, sourceBlob.type);
 
     folder.file(
       getZipImageFileName(photo, index, extension),
@@ -1534,6 +1472,7 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
         const response = await fetch(url, {
           method: "GET",
           cache: "no-store",
+          signal: AbortSignal.timeout(30_000),
         });
 
         if (!response.ok) {
@@ -1583,7 +1522,18 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
     }
   }
 
-  async function normalizeImageForPrint(sourceBlob: Blob): Promise<Blob> {
+  async function normalizeImageForPrint(sourceBlob: Blob, sourceUrl = ""): Promise<Blob> {
+    // HEIC/HEIF needs a software decoder on Chromium/Android/Windows.
+    // Detect actual bytes, even if the uploaded name or MIME is incorrect.
+    const header = new Uint8Array(await sourceBlob.slice(0, 12).arrayBuffer());
+    const isoBmff = header.length >= 12 && String.fromCharCode(...header.slice(4, 8)) === "ftyp";
+    if (/\.hei[cf](?:$|[?#])/i.test(sourceUrl) || /^image\/hei[cf]/i.test(sourceBlob.type) || isoBmff) {
+      const { isHeic, heicTo } = await import("heic-to");
+      if (await isHeic(sourceBlob) || /\.hei[cf](?:$|[?#])/i.test(sourceUrl) || /^image\/hei[cf]/i.test(sourceBlob.type)) {
+        sourceBlob = await heicTo({ blob: sourceBlob, type: "image/jpeg", quality: 0.95 });
+        if (!sourceBlob.size) throw new Error("HEIC/HEIF-Konvertierung lieferte kein Bild.");
+      }
+    }
     const MAX_PRINT_IMAGE_SIDE = 1800;
     let source: CanvasImageSource | null = null;
     let sourceWidth = 0;
@@ -1701,14 +1651,20 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
 
       try {
         const sourceBlob = await fetchImageBlobWithRetry(originalSrc);
-        const printBlob = await normalizeImageForPrint(sourceBlob);
+        const printBlob = await normalizeImageForPrint(sourceBlob, originalSrc);
         const printObjectUrl = URL.createObjectURL(printBlob);
 
         imageElement.loading = "eager";
         imageElement.decoding = "sync";
         imageElement.src = printObjectUrl;
 
-        await waitForImageElement(imageElement);
+        try {
+          await waitForImageElement(imageElement);
+        } catch (error) {
+          imageElement.src = originalSrc;
+          URL.revokeObjectURL(printObjectUrl);
+          throw error;
+        }
 
         preparedImages.push({
           element: imageElement,
@@ -1779,7 +1735,7 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
         throw new Error(
           `${result.failedImages.length} von ${result.totalImages} Bild(ern) konnten nicht vollständig geladen werden. ` +
             "Der PDF-Druck wurde gestoppt, damit kein unvollständiger Bericht gespeichert wird. " +
-            "Bitte prüfen Sie die Internetverbindung und versuchen Sie es erneut.",
+            "Nicht lesbare Fotos: " + result.failedImages.map(({ index, error }) => `${index + 1} (${error instanceof Error ? error.message : String(error)})`).join("; ") + ". Bitte prüfen Sie die Originaldateien.",
         );
       }
 
