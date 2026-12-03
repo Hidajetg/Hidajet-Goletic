@@ -226,7 +226,6 @@ export default function SatiPage() {
   const [pocetak, setPocetak] = useState("06:30");
   const [kraj, setKraj] = useState("15:30");
   const [pauza, setPauza] = useState("0.5");
-  const [opisPosla, setOpisPosla] = useState("");
 
   const [sati, setSati] = useState<any[]>([]);
 
@@ -419,7 +418,7 @@ export default function SatiPage() {
         pauza: tipUnosa === "RAD" ? Number(pauza) : 0,
         ukupno_sati: ukupno,
         sati: ukupno,
-        opis_posla: opisPosla.trim(),
+        opis_posla: "",
       },
     ]);
 
@@ -430,7 +429,6 @@ export default function SatiPage() {
 
     playNotificationSound();
 
-    setOpisPosla("");
     await loadHours();
   }
 
@@ -465,75 +463,18 @@ export default function SatiPage() {
           {t.back}
         </button>
 
-        <div style={styles.languageWrap} aria-label={t.language}>
-          {APP_LANGUAGES.map((code) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => changeLanguage(code)}
-              style={{
-                ...styles.languageButton,
-                ...(lang === code ? styles.languageButtonActive : {}),
-              }}
-            >
-              {code.toUpperCase()}
-            </button>
-          ))}
-        </div>
+
       </div>
 
       <h1 style={styles.title}>{t.title}</h1>
 
-      <section style={styles.summaryBox}>
-        <h2 style={styles.summaryTitle}>{roomId ? t.totalRoom : t.totalSite}</h2>
-
-        <div style={styles.summaryGrid}>
-          <div>
-            <div style={styles.summaryLabel}>{t.totalHours}</div>
-            <div style={styles.summaryNumber}>
-              {ukupnoSatiProstorije.toFixed(2)} h
-            </div>
-          </div>
-
-          <div>
-            <div style={styles.summaryLabel}>{t.entriesCount}</div>
-            <div style={styles.summaryNumber}>{sati.length}</div>
-          </div>
-        </div>
-      </section>
-
       <section style={styles.box}>
-        <select
-          value={radnik}
-          onChange={(e) => setRadnik(e.target.value)}
-          style={styles.input}
-        >
-          {workers.length === 0 && <option value="">{t.noWorkers}</option>}
-
-          {workers.map((w) => (
-            <option key={w.id} value={w.name}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-
         <input
           type="date"
           value={datum}
           onChange={(e) => setDatum(e.target.value)}
           style={styles.input}
         />
-
-        <select
-          value={tipUnosa}
-          onChange={(e) => setTipUnosa(e.target.value)}
-          style={styles.input}
-        >
-          <option value="RAD">{t.workDay}</option>
-          <option value="GODISNJI">{t.vacation}</option>
-          <option value="BOLOVANJE">{t.sickLeave}</option>
-          <option value="PRAZNIK">{t.holiday}</option>
-        </select>
 
         {tipUnosa === "RAD" && (
           <>
@@ -575,13 +516,6 @@ export default function SatiPage() {
             </select>
           </>
         )}
-
-        <textarea
-          value={opisPosla}
-          onChange={(e) => setOpisPosla(e.target.value)}
-          placeholder={t.descriptionPlaceholder}
-          style={styles.textarea}
-        />
 
         <div style={styles.totalBox}>
           <div>
@@ -692,8 +626,8 @@ const styles: any = {
     border: "1px solid #f97316",
   },
   title: {
-    fontSize: "60px",
-    marginBottom: "30px",
+    fontSize: "16px",
+    marginBottom: "16px",
   },
   summaryBox: {
     background: "#111",
