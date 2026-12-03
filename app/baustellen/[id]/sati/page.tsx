@@ -219,6 +219,7 @@ export default function SatiPage() {
   const [lang, setLang] = useState<AppLanguage>("de");
   const [workers, setWorkers] = useState<any[]>([]);
   const [radnik, setRadnik] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const [datum, setDatum] = useState(new Date().toISOString().split("T")[0]);
   const [tipUnosa, setTipUnosa] = useState("RAD");
@@ -310,6 +311,7 @@ export default function SatiPage() {
       "";
 
     const loggedRole = localStorage.getItem("worker_role") || "worker";
+    setIsAdmin(loggedRole !== "worker");
 
     if (loggedRole === "worker") {
       setWorkers([{ id: loggedName || "worker", name: loggedName }]);
@@ -469,6 +471,11 @@ export default function SatiPage() {
       <h1 style={styles.title}>{t.title}</h1>
 
       <section style={styles.box}>
+        {isAdmin && (
+          <select value={radnik} onChange={(e) => setRadnik(e.target.value)} style={styles.input}>
+            {workers.map((w) => <option key={w.id} value={w.name}>{w.name}</option>)}
+          </select>
+        )}
         <input
           type="date"
           value={datum}
