@@ -529,14 +529,15 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className={isAdmin ? "solstone-original-dashboard" : undefined} style={mainStyle}>
-      <h1 style={titleStyle}>STONE BOUTIQUE</h1>
+    <main className={isAdmin ? "solstone-original-dashboard" : undefined} style={isAdmin ? mainStyle : {...mainStyle,padding:12}}>
+      <h1 style={isAdmin ? titleStyle : {...titleStyle,fontSize:26,marginTop:8,marginBottom:8}}>STONE BOUTIQUE</h1>
 
-      <h2 style={subtitleStyle}>
-        {t.welcome} {workerName}
+      <h2 style={isAdmin ? subtitleStyle : { ...subtitleStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 16, marginBottom: 8 }}>
+        <span>{t.welcome} {workerName}</span>
+        {!isAdmin && <select aria-label="Language" value={lang} onChange={e => changeLanguage(e.target.value as AppLanguage)} style={{width:80,height:34,background:"#111",color:"#fff",border:"1px solid #555",borderRadius:8}}>{(["de","ba","uz","cz","en"] as AppLanguage[]).map(code => <option key={code} value={code}>{code.toUpperCase()}</option>)}</select>}
       </h2>
 
-      <div style={languageBoxStyle}>
+      {isAdmin && <div style={languageBoxStyle}>
         {(["de", "ba", "uz", "cz", "en"] as AppLanguage[]).map((code) => (
           <button
             key={code}
@@ -547,10 +548,10 @@ export default function DashboardPage() {
             {code.toUpperCase()}
           </button>
         ))}
-      </div>
+      </div>}
 
-      <div className={isAdmin ? "solstone-original-menu" : undefined} style={gridStyle}>
-        <Link href="/baustellen" style={buttonStyle}>
+      <div className={isAdmin ? "solstone-original-menu" : undefined} style={isAdmin ? gridStyle : {...gridStyle, gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
+        <Link href="/baustellen" style={isAdmin ? buttonStyle : {...buttonStyle,gridColumn:"1 / -1",padding:18,fontSize:19,order:0}}>
           🏗️ {t.baustelle}
         </Link>
 
@@ -572,20 +573,20 @@ export default function DashboardPage() {
           </Link>
         )}
 
-        <Link href="/pregled-sati" style={buttonStyle}>
+        <Link href="/pregled-sati" style={isAdmin ? buttonStyle : {...buttonStyle,order:2}}>
           ⏰ {t.hours}
         </Link>
 
         <Link
           href="/kalendar"
-          style={todayPlans.length > 0 ? alertButtonStyle : buttonStyle}
+          style={isAdmin ? (todayPlans.length > 0 ? alertButtonStyle : buttonStyle) : {...(todayPlans.length > 0 ? alertButtonStyle : buttonStyle),gridColumn:"1 / -1",padding:18,fontSize:19,order:1}}
         >
           📅 {t.calendar}
         </Link>
 
         <Link
           href="/auta"
-          style={carWarnings.length > 0 ? alertButtonStyle : buttonStyle}
+          style={isAdmin ? (carWarnings.length > 0 ? alertButtonStyle : buttonStyle) : {...buttonStyle,order:2}}
         >
           🚗 {t.cars}
 
@@ -597,18 +598,18 @@ export default function DashboardPage() {
           )}
         </Link>
 
-        <Link
+        {(isAdmin || messages.length > 0) && <Link
           href="/info"
-          style={messages.length > 0 ? alertButtonStyle : buttonStyle}
+          style={isAdmin ? (messages.length > 0 ? alertButtonStyle : buttonStyle) : {...alertButtonStyle,padding:7,fontSize:12,order:3}}
         >
           📢 {t.info}
           <br />
           <small>
             {messages.length} {t.message}
           </small>
-        </Link>
+        </Link>}
 
-        <Link href="/private-notes" style={buttonStyle}>
+        <Link href="/private-notes" style={isAdmin ? buttonStyle : {...buttonStyle,padding:7,fontSize:12,order:3}}>
           📝 {t.privateNote}
         </Link>
 
@@ -626,14 +627,14 @@ export default function DashboardPage() {
 
         <Link
           href="/material-orders"
-          style={materialOrders.length > 0 ? alertButtonStyle : buttonStyle}
+          style={isAdmin ? (materialOrders.length > 0 ? alertButtonStyle : buttonStyle) : {...buttonStyle,padding:7,fontSize:12,order:3}}
         >
           🧱 {t.materialOrder}
           <br />
-          <small>{materialOrders.length} NEW</small>
+          {(isAdmin || materialOrders.length > 0) && <small>{materialOrders.length} {isAdmin ? "NEW" : ""}</small>}
         </Link>
 
-        <button type="button" onClick={logout} style={logoutButtonStyle}>
+        <button type="button" onClick={logout} style={isAdmin ? logoutButtonStyle : {...logoutButtonStyle,padding:7,fontSize:12,order:3}}>
           🚪 {t.logout}
         </button>
       </div>
