@@ -248,6 +248,9 @@ export default function DashboardPage() {
     setLang(savedLang);
 
     initializeDashboard();
+    const refreshInfo=()=>{const id=localStorage.getItem("worker_id");if(id)void loadMessages(id);};
+    window.addEventListener("solstone-info-changed",refreshInfo);
+    return ()=>window.removeEventListener("solstone-info-changed",refreshInfo);
   }, []);
 
   async function initializeDashboard() {
