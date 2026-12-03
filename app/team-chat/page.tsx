@@ -7,7 +7,7 @@ import { supabase } from "../lib/supabase";
 import { type AppLanguage, readAppLanguage, saveAppLanguage } from "../lib/language";
 import "./team-chat.css";
 import { useNativeBack } from "../lib/use-native-back";
-import { nativePushBridge, syncNativePush, disableNativePush } from "../lib/native-push-client";
+import { nativePushBridge, syncNativePush, disableNativePush, PushActivationError, type PushFailureCode } from "../lib/native-push-client";
 
 type Room = {
   id:string;kind:"private"|"site"|"announcements";label:string;siteId?:string;peerId?:string;
@@ -262,11 +262,18 @@ export default function TeamChatPage(){
     return ()=>{clearInterval(interval);window.removeEventListener("solstone-chat-message",onMessage);};
   },[loadRooms]);
 
+  const pushReasons:Record<AppLanguage,Record<PushFailureCode,string>>={
+    de:{native:"Android-Push-Modul fehlt.",login:"Bitte mit persönlicher PIN erneut anmelden.",server:"Push-Dienst auf dem Server nicht verfügbar.",permission:"Android-Einstellungen → Apps → Solstone → Benachrichtigungen zulassen.",token:"Firebase konnte das Gerät nicht registrieren.",register:"Server konnte das Gerät nicht speichern.",bind:"Android konnte die Registrierung nicht speichern.",network:"Verbindung zum Server fehlgeschlagen."},
+    ba:{native:"Android modul za obavijesti nije dostupan.",login:"Prijavi se ponovo ličnim PIN-om.",server:"Push usluga na serveru nije dostupna.",permission:"Postavke → Aplikacije → Solstone → Obavijesti → Dopusti obavijesti.",token:"Firebase nije uspio registrirati telefon.",register:"Server nije uspio spremiti registraciju telefona.",bind:"Android nije uspio spremiti registraciju.",network:"Veza sa serverom nije uspjela."},
+    en:{native:"Android push module missing.",login:"Sign in again with your personal PIN.",server:"Server push service unavailable.",permission:"Settings → Apps → Solstone → Allow notifications.",token:"Firebase could not register the phone.",register:"Server could not save the registration.",bind:"Android could not save the registration.",network:"Server connection failed."},
+    cz:{native:"Modul Android push není dostupný.",login:"Přihlaste se znovu osobním PINem.",server:"Push služba serveru není dostupná.",permission:"Nastavení → Aplikace → Solstone → Povolit oznámení.",token:"Firebase nemohl registrovat telefon.",register:"Server nemohl uložit registraci.",bind:"Android nemohl uložit registraci.",network:"Připojení k serveru selhalo."},
+    uz:{native:"Android push moduli mavjud emas.",login:"Shaxsiy PIN bilan qayta kiring.",server:"Server push xizmati mavjud emas.",permission:"Sozlamalar → Ilovalar → Solstone → Xabarlarga ruxsat bering.",token:"Firebase telefonni ro‘yxatdan o‘tkaza olmadi.",register:"Server ro‘yxatni saqlay olmadi.",bind:"Android ro‘yxatni saqlay olmadi.",network:"Serverga ulanish muvaffaqiyatsiz."}
+  };
   async function toggleNativePush(){
     if(pushBusy)return;
     setPushBusy(true);setError("");
     try{if(pushEnabled){await disableNativePush();setPushEnabled(false);}else{await syncNativePush(true);setPushEnabled(true);}}
-    catch(e){setError(e instanceof Error?e.message:"Push unavailable");}
+    catch(e){setError(e instanceof PushActivationError?pushReasons[lang][e.code]:e instanceof Error?e.message:"Push unavailable");}
     finally{setPushBusy(false);}
   }
   const loadMessages=useCallback(async(roomId:string,quiet=false)=>{
