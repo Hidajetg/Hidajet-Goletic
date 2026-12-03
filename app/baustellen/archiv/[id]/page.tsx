@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
@@ -142,6 +142,11 @@ export default function ArchivBerichtPage() {
   const [photos, setPhotos] = useState<any[]>([]);
   const [baustelleInfo, setBaustelleInfo] = useState<any[]>([]);
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const previewUrls = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = previewUrls.current;
+    return () => { for (const url of urls) URL.revokeObjectURL(url); urls.clear(); };
+  }, []);
   const [downloadingImages, setDownloadingImages] = useState(false);
   const [deletingPhotos, setDeletingPhotos] = useState(false);
   const [preparingPdf, setPreparingPdf] = useState(false);
@@ -995,6 +1000,11 @@ export default function ArchivBerichtPage() {
       "image/heif": "heif",
       "image/bmp": "bmp",
       "image/tiff": "tif",
+      "image/avif": "avif",
+      "image/heic-sequence": "heic",
+      "image/heif-sequence": "heif",
+      "image/svg+xml": "svg",
+      "image/x-icon": "ico",
     };
 
     if (extensionByType[normalizedType]) {
@@ -1526,8 +1536,32 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
     // HEIC/HEIF needs a software decoder on Chromium/Android/Windows.
     // Detect actual bytes, even if the uploaded name or MIME is incorrect.
     const header = new Uint8Array(await sourceBlob.slice(0, 12).arrayBuffer());
+    const tiff = (header[0] === 0x49 && header[1] === 0x49 && header[2] === 42 && header[3] === 0) ||
+      (header[0] === 0x4d && header[1] === 0x4d && header[2] === 0 && header[3] === 42);
+    if (tiff || /\.tiff?(?:$|[?#])/i.test(sourceUrl) || /^image\/tiff/i.test(sourceBlob.type)) {
+      const utif = await import("utif");
+      const bytes = await sourceBlob.arrayBuffer();
+      const pages = utif.decode(bytes);
+      const page = pages.find((item) => Number(item.t256?.[0]) > 0 && Number(item.t257?.[0]) > 0);
+      if (!page) throw new Error("TIFF enthält kein lesbares Bild.");
+      const width = Number(page.t256[0]), height = Number(page.t257[0]);
+      if (width * height > 60_000_000) throw new Error("TIFF-Bild ist zu groß.");
+      utif.decodeImage(bytes, page);
+      const rgba = utif.toRGBA8(page);
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("TIFF kann nicht verarbeitet werden.");
+      const pixels = ctx.createImageData(width, height);
+      pixels.data.set(rgba);
+      ctx.putImageData(pixels, 0, 0);
+      sourceBlob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob?.size ? resolve(blob) : reject(new Error("TIFF-Konvertierung fehlgeschlagen.")), "image/png"));
+      canvas.width = canvas.height = 0;
+    }
     const isoBmff = header.length >= 12 && String.fromCharCode(...header.slice(4, 8)) === "ftyp";
-    if (/\.hei[cf](?:$|[?#])/i.test(sourceUrl) || /^image\/hei[cf]/i.test(sourceBlob.type) || isoBmff) {
+    const avif = /^image\/avif/i.test(sourceBlob.type) || /\.avif(?:$|[?#])/i.test(sourceUrl) || String.fromCharCode(...header.slice(8, 12)) === "avif" || String.fromCharCode(...header.slice(8, 12)) === "avis";
+    if (!avif && (/\.hei[cf](?:$|[?#])/i.test(sourceUrl) || /^image\/hei[cf]/i.test(sourceBlob.type) || isoBmff)) {
       const { isHeic, heicTo } = await import("heic-to");
       if (await isHeic(sourceBlob) || /\.hei[cf](?:$|[?#])/i.test(sourceUrl) || /^image\/hei[cf]/i.test(sourceBlob.type)) {
         sourceBlob = await heicTo({ blob: sourceBlob, type: "image/jpeg", quality: 0.95 });
@@ -1619,6 +1653,27 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
     }
   }
 
+  // Keep old photos visible even when the browser cannot decode their original format.
+  async function prepareArchivePreview(element: HTMLImageElement, sourceUrl: string) {
+    if (element.dataset.previewStatus || element.src.startsWith("blob:")) return;
+    element.dataset.previewStatus = "loading";
+    let objectUrl: string | null = null;
+    try {
+      const blob = await fetchImageBlobWithRetry(sourceUrl);
+      const compatible = await normalizeImageForPrint(blob, sourceUrl);
+      if (!element.isConnected || element.dataset.originalSrc !== sourceUrl) return;
+      objectUrl = URL.createObjectURL(compatible);
+      previewUrls.current.add(objectUrl);
+      element.src = objectUrl;
+      await waitForImageElement(element);
+      element.dataset.previewStatus = "ready";
+    } catch (error) {
+      if (objectUrl) { URL.revokeObjectURL(objectUrl); previewUrls.current.delete(objectUrl); }
+      element.dataset.previewStatus = "failed";
+      console.error("Archivfoto kann nicht angezeigt werden:", error);
+    }
+  }
+
   type PreparedPrintImage = {
     element: HTMLImageElement;
     originalSrc: string;
@@ -1650,8 +1705,9 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
       }
 
       try {
-        const sourceBlob = await fetchImageBlobWithRetry(originalSrc);
-        const printBlob = await normalizeImageForPrint(sourceBlob, originalSrc);
+        const sourceUrl = imageElement.dataset.originalSrc || originalSrc;
+        const sourceBlob = await fetchImageBlobWithRetry(sourceUrl);
+        const printBlob = await normalizeImageForPrint(sourceBlob, sourceUrl);
         const printObjectUrl = URL.createObjectURL(printBlob);
 
         imageElement.loading = "eager";
@@ -2545,9 +2601,11 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
                               alt={getPhotoDescription(photo) || "Foto"}
                               style={photoStyle}
                               className="photo-img"
+                              data-original-src={url}
                               loading="eager"
                               decoding="sync"
-                              onClick={() => setSelectedPhoto(url)}
+                              onError={(event) => void prepareArchivePreview(event.currentTarget, url)}
+                              onClick={(event) => setSelectedPhoto(event.currentTarget.src)}
                             />
 
                             <div style={photoInfoStyle}>
@@ -2624,9 +2682,11 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
                             alt={getPhotoDescription(photo) || "Regiefoto"}
                             style={photoStyle}
                             className="photo-img"
+                            data-original-src={url}
                             loading="eager"
                             decoding="sync"
-                            onClick={() => setSelectedPhoto(url)}
+                            onError={(event) => void prepareArchivePreview(event.currentTarget, url)}
+                            onClick={(event) => setSelectedPhoto(event.currentTarget.src)}
                           />
 
                           <div style={photoInfoStyle}>
