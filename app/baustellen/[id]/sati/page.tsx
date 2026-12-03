@@ -249,6 +249,44 @@ const materialReminderText: Record<AppLanguage, {question: string; enter: string
   }
 };
 
+const productivityCheckText: Record<AppLanguage, {hours: string; difference: string; correct: string; accept: string; error: string}> = {
+  "de": {
+    "hours": "Produktivität (h)",
+    "difference": "Abweichung (h)",
+    "correct": "Produktivität korrigieren",
+    "accept": "Abweichung akzeptieren",
+    "error": "Produktivitätsdaten konnten nicht geprüft werden."
+  },
+  "ba": {
+    "hours": "Produktivnost (h)",
+    "difference": "Razlika (h)",
+    "correct": "Ispravi produktivnost",
+    "accept": "Prihvatam razliku",
+    "error": "Nije moguće provjeriti produktivnost."
+  },
+  "uz": {
+    "hours": "Unumdorlik (soat)",
+    "difference": "Farq (soat)",
+    "correct": "Unumdorlikni tuzatish",
+    "accept": "Farqni qabul qilaman",
+    "error": "Unumdorlikni tekshirib bo‘lmadi."
+  },
+  "cz": {
+    "hours": "Produktivita (h)",
+    "difference": "Rozdíl (h)",
+    "correct": "Opravit produktivitu",
+    "accept": "Přijímám rozdíl",
+    "error": "Produktivitu se nepodařilo ověřit."
+  },
+  "en": {
+    "hours": "Productivity (h)",
+    "difference": "Difference (h)",
+    "correct": "Correct productivity",
+    "accept": "Accept difference",
+    "error": "Could not check productivity."
+  }
+};
+
 export default function SatiPage() {
   const params = useParams();
   const router = useRouter();
@@ -271,6 +309,9 @@ export default function SatiPage() {
 
   const [sati, setSati] = useState<any[]>([]);
   const [showMaterialReminder, setShowMaterialReminder] = useState(false);
+  const [productivityHours, setProductivityHours] = useState<number | null>(null);
+  const [showDifferencePrompt, setShowDifferencePrompt] = useState(false);
+  const [savingHours, setSavingHours] = useState(false);
 
   const t = translations[lang];
   const materialText = materialReminderTranslations[lang];
@@ -415,7 +456,17 @@ export default function SatiPage() {
     return fallback;
   }
 
-  async function saveHours() {
+  async function readProductivityHours() {
+    if (!roomId || !radnik || !datum) return null;
+    const { data, error } = await supabase.from("produktivnost")
+      .select("kolicina, jedinica").eq("baustelle_id", Number(baustelleId))
+      .eq("room_id", Number(roomId)).eq("radnik", radnik).eq("datum", datum);
+    if (error) throw error;
+    return Number((data || []).reduce((sum, item) =>
+      sum + (String(item.jedinica || "").toLowerCase() === "h" ? Number(item.kolicina || 0) : 0), 0).toFixed(2));
+  }
+
+  async function saveHours(acceptedDifference = false) {
     if (!radnik) {
       alert(t.selectWorker);
       return;
@@ -429,6 +480,21 @@ export default function SatiPage() {
     }
 
     const ukupno = calcHours();
+    if (roomId && !acceptedDifference) {
+      try {
+        const productivity = await readProductivityHours();
+        setProductivityHours(productivity);
+        if (productivity !== null && Math.abs(ukupno - productivity) > 0.01) {
+          setShowDifferencePrompt(true);
+          return;
+        }
+      } catch {
+        alert(productivityCheckText[lang].error);
+        return;
+      }
+    }
+    if (savingHours) return;
+    setSavingHours(true);
 
     // Ne dopuštaj dupli godišnji za isti dan i istog radnika.
     if (tipUnosa === "GODISNJI") {
@@ -441,11 +507,13 @@ export default function SatiPage() {
         .limit(1);
 
       if (vacationCheckError) {
+        setSavingHours(false);
         alert(localizedHoursError(vacationCheckError.message, t.saveError));
         return;
       }
 
       if ((existingVacation || []).length > 0) {
+        setSavingHours(false);
         await loadHours();
         return;
       }
@@ -468,10 +536,13 @@ export default function SatiPage() {
     ]);
 
     if (error) {
+      setSavingHours(false);
       alert(localizedHoursError(error.message, t.saveError));
       return;
     }
 
+    setSavingHours(false);
+    setShowDifferencePrompt(false);
     playNotificationSound();
     setShowMaterialReminder(Boolean(roomId));
 
@@ -501,6 +572,17 @@ export default function SatiPage() {
     loadHours();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setProductivityHours(null);
+    if (roomId && radnik && datum) {
+      readProductivityHours().then((value) => { if (active) setProductivityHours(value); })
+        .catch(() => { if (active) setProductivityHours(null); });
+    }
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, radnik, datum]);
 
   return (
     <main style={styles.page}>
@@ -574,10 +656,28 @@ export default function SatiPage() {
           </div>
         </div>
 
-        <button onClick={saveHours} style={styles.saveButton}>
+        {roomId && productivityHours !== null && (
+          <div style={{marginBottom: "15px", color: "#ddd"}}>
+            <div>{productivityCheckText[lang].hours}: {productivityHours.toFixed(2)} h</div>
+            <div>{productivityCheckText[lang].difference}: {(calcHours() - productivityHours).toFixed(2)} h</div>
+          </div>
+        )}
+        <button onClick={() => void saveHours()} disabled={savingHours} style={styles.saveButton}>
           {t.save}
         </button>
       </section>
+
+      {showDifferencePrompt && roomId && productivityHours !== null && (
+        <div role="dialog" aria-modal="true" aria-label={productivityCheckText[lang].difference} style={styles.modalOverlay}>
+          <div style={styles.modalCard}>
+            <div>{t.currentEntry}: {calcHours().toFixed(2)} h</div>
+            <div>{productivityCheckText[lang].hours}: {productivityHours.toFixed(2)} h</div>
+            <div>{productivityCheckText[lang].difference}: {(calcHours() - productivityHours).toFixed(2)} h</div>
+            <button style={styles.saveButton} onClick={() => router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/produktivnost?datum=${encodeURIComponent(datum)}`)}>{productivityCheckText[lang].correct}</button>
+            <button style={styles.modalButton} disabled={savingHours} onClick={() => void saveHours(true)}>{productivityCheckText[lang].accept}</button>
+          </div>
+        </div>
+      )}
 
       {showMaterialReminder && roomId && (
         <div role="dialog" aria-modal="true" aria-label={materialReminderText[lang].question} style={styles.modalOverlay}>
