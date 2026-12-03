@@ -15,7 +15,8 @@ export function nativePushBridge():NativePush|null {
 }
 let pending:Promise<void>|null=null;
 let epoch=0;
-export function nativePushOptedIn(){return localStorage.getItem(optIn)==="true";}
+// Try silent registration unless a user explicitly disabled push. OS permission remains required.
+export function nativePushOptedIn(){return localStorage.getItem(optIn)!=="false";}
 export function syncNativePush(prompt=false):Promise<void>{
   if(pending) return prompt ? pending.catch(()=>{}).then(()=>syncNativePush(true)) : pending;
   const runEpoch=epoch;
