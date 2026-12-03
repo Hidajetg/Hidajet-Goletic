@@ -1542,9 +1542,10 @@ Arbeitsstunden, Materialien, Räume, Produktivität, Regieberichte und alle ande
       const utif = await import("utif");
       const bytes = await sourceBlob.arrayBuffer();
       const pages = utif.decode(bytes);
-      const page = pages.find((item) => Number(item.t256?.[0]) > 0 && Number(item.t257?.[0]) > 0);
+      const dimension = (tag: unknown) => Array.isArray(tag) || ArrayBuffer.isView(tag) ? Number((tag as ArrayLike<number>)[0]) : Number(tag);
+      const page = pages.find((item) => dimension(item.t256) > 0 && dimension(item.t257) > 0);
       if (!page) throw new Error("TIFF enthält kein lesbares Bild.");
-      const width = Number(page.t256[0]), height = Number(page.t257[0]);
+      const width = dimension(page.t256), height = dimension(page.t257);
       if (width * height > 60_000_000) throw new Error("TIFF-Bild ist zu groß.");
       utif.decodeImage(bytes, page);
       const rgba = utif.toRGBA8(page);
