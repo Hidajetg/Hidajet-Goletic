@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { supabase } from "../../../../../lib/supabase";
 
 const translations: any = {
@@ -289,6 +289,9 @@ const pozicije = [
 
 export default function ProduktivnostPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
+  const requestedDate = searchParams.get("datum");
+  const productivityDate = requestedDate && /^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate) ? requestedDate : new Date().toLocaleDateString("en-CA");
 
   const baustelleId = String(params.id);
   const roomId = String(params.roomId);
@@ -452,7 +455,7 @@ export default function ProduktivnostPage() {
       {
         baustelle_id: Number(baustelleId),
         room_id: Number(roomId),
-        datum: new Date().toISOString().split("T")[0],
+        datum: productivityDate,
         radnik,
         pozicija: nazivZaSpremanje,
         kolicina: Number(kolicina),
