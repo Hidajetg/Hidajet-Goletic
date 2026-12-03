@@ -14,24 +14,10 @@ export async function notifyAuthorizedChatRoom(room:ChatRoom,senderId:string){
       if(memberError)throw memberError;
       const allowed=new Set((members??[]).map(m=>String(m.worker_id)));
       ids=candidates.filter(w=>allowed.has(String(w.id))).map(w=>String(w.id));
-    }else if(room.kind==="site"){
-      // Chat visibility is independent of notification eligibility.
-      if (room.site_id !== null) {
-        const {data:site,error:siteError}=await supabaseAdmin.from("baustellen")
-          .select("id").eq("id",room.site_id).eq("status","Aktiv").maybeSingle();
-        if(siteError)throw siteError;
-        if(site){
-          const {data:assignments,error:assignmentError}=await supabaseAdmin.from("work_calendar")
-            .select("worker_name").eq("datum",currentViennaDate()).eq("baustelle_id",room.site_id);
-          if(assignmentError)throw assignmentError;
-          const scheduled=new Set((assignments??[]).map(a=>String(a.worker_name)));
-          // Calendar uses worker names; ambiguous active names must not misroute a notification.
-          const counts=new Map<string,number>();
-          for(const w of workers??[])counts.set(String(w.name),(counts.get(String(w.name))??0)+1);
-          ids=candidates.filter(w=>scheduled.has(String(w.name))&&counts.get(String(w.name))===1).map(w=>String(w.id));
-        }
-      }
-    }else if(room.kind==="announcements")ids=candidates.map(w=>String(w.id));
+    }else if(room.kind==="site"||room.kind==="announcements"){
+      // Shared chats are visible to every active employee, independent of the calendar.
+      ids=candidates.map(w=>String(w.id));
+    }
     await notifyNativeWorkers(ids,"chat");
   }catch{console.error("Solstone authorized native push failed");}
 }
