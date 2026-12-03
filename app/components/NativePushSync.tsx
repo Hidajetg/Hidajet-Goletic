@@ -21,19 +21,32 @@ en:{title:"Solstone notifications",body:"Enable sounds and notifications for wor
 export default function NativePushSync(){
   const path=usePathname();
   const loggedOut=!path||path==="/"||path.startsWith("/login");
-  const [available,setAvailable]=useState(false),[enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const [available,setAvailable]=useState(false),[enabled,setEnabled]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [showConsent,setShowConsent]=useState(false),[accepted,setAccepted]=useState(false),[checked,setChecked]=useState(false);
+  const [accountConsentKey,setAccountConsentKey]=useState("");
   const [lang,setLang]=useState<keyof typeof labels>("de");
   const t=labels[lang],p=intro[lang];
   useEffect(()=>{
-    if(loggedOut){void clearNativePushBinding().catch(()=>{});setEnabled(false);setShowConsent(false);setChecked(false);sessionStorage.removeItem(consentKey);return;}
-    if(path==="/dashboard"){
-      setLang(readAppLanguage());
-      const saved=localStorage.getItem(consentKey)==="true";
-      setAccepted(saved);setShowConsent(!saved&&sessionStorage.getItem(consentKey)!=="later");
-      setChecked(true);
-    }
+    if(loggedOut){void clearNativePushBinding().catch(()=>{});setEnabled(false);setShowConsent(false);setChecked(false);setAccountConsentKey("");sessionStorage.removeItem(consentKey);return;}
     let active=true;
+    if(path==="/dashboard"){
+      setChecked(false);
+      setLang(readAppLanguage());
+      void (async()=>{
+        try{
+          const response=await fetch("/api/auth/login",{credentials:"include",cache:"no-store"});
+          if(!response.ok||!active)return;
+          const data=await response.json();
+          const id=String(data.user?.id??"");
+          if(!active||!/^\d+$/.test(id))return;
+          const key=consentKey+":"+id;
+          setAccountConsentKey(key);
+          const saved=localStorage.getItem(key)==="true";
+          setAccepted(saved);setShowConsent(!saved&&sessionStorage.getItem(consentKey)!==id);
+          setChecked(true);
+        }catch{}
+      })();
+    }
     const refresh=async()=>{
       if(document.visibilityState!=="visible")return;
       const native=nativePushBridge();
@@ -51,15 +64,16 @@ export default function NativePushSync(){
   },[loggedOut,path]);
   const toggle=async()=>{
     if(busy)return;
-    setBusy(true);setError(false);
+    setBusy(true);setError("");
     try{
       if(enabled){await disableNativePush();setEnabled(false);}
       else{await syncNativePush(true);setEnabled(true);}
-    }catch{setError(true);setEnabled(false);}
+    }catch(e){setError(e instanceof Error?e.message:t.error);setEnabled(false);}
     finally{setBusy(false);}
   };
   const accept=()=>{
-    localStorage.setItem(consentKey,"true");
+    if(!accountConsentKey)return;
+    localStorage.setItem(accountConsentKey,"true");
     localStorage.setItem("solstone_chat_sound","true");
     sessionStorage.removeItem(consentKey);
     setAccepted(true);setShowConsent(false);
@@ -67,7 +81,7 @@ export default function NativePushSync(){
     void audio.play().catch(()=>{});
     if(nativePushBridge()&&!enabled)void toggle();
   };
-  const later=()=>{sessionStorage.setItem(consentKey,"later");setShowConsent(false);};
+  const later=()=>{sessionStorage.setItem(consentKey,accountConsentKey.slice(consentKey.length+1));setShowConsent(false);};
   if(loggedOut||path!=="/dashboard"||!checked)return null;
   return <>
     {showConsent&&<div role="dialog" aria-label={p.title} style={{position:"fixed",zIndex:10000,left:"50%",top:"22%",transform:"translateX(-50%)",width:"calc(100% - 32px)",maxWidth:360,background:"#1c2938",color:"#fff",border:"1px solid #64748b",borderRadius:14,padding:18,boxShadow:"0 8px 30px #0008"}}>
@@ -78,7 +92,7 @@ export default function NativePushSync(){
       </div>
     </div>}
     {accepted&&available&&!enabled&&<div style={{margin:"8px auto",padding:"8px 12px",maxWidth:720,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-      <small role="status">{error?t.error:p.pending}</small>
+      <small role="status">{error||p.pending}</small>
       <button type="button" disabled={busy} onClick={()=>void toggle()} style={{border:"1px solid #888",padding:"6px 10px",borderRadius:8}}>{busy?"…":t.on}</button>
     </div>}
     {accepted&&!available&&<small style={{margin:"6px auto",padding:"0 12px"}}>{p.web}</small>}
