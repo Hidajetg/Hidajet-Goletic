@@ -216,6 +216,39 @@ const materialReminderTranslations: Record<AppLanguage, { question: string; ente
   en: { question: "Have you entered all the materials used?", enter: "ENTER MATERIAL", entered: "I HAVE ENTERED MATERIAL", none: "NO MATERIAL" },
 };
 
+const materialReminderText: Record<AppLanguage, {question: string; enter: string; entered: string; none: string}> = {
+  "de": {
+    "question": "Hast du das gesamte verbrauchte Material erfasst?",
+    "enter": "MATERIAL ERFASSEN",
+    "entered": "MATERIAL BEREITS ERFASST",
+    "none": "KEIN MATERIAL"
+  },
+  "ba": {
+    "question": "Da li ste unijeli sav potrošeni materijal?",
+    "enter": "UNESI MATERIJAL",
+    "entered": "UNIO SAM MATERIJAL",
+    "none": "NEMA MATERIJALA"
+  },
+  "uz": {
+    "question": "Ishlatilgan barcha materiallarni kiritdingizmi?",
+    "enter": "MATERIAL KIRITISH",
+    "entered": "MATERIALNI KIRITDIM",
+    "none": "MATERIAL ISHLATILMADI"
+  },
+  "cz": {
+    "question": "Zadali jste veškerý spotřebovaný materiál?",
+    "enter": "ZADAT MATERIÁL",
+    "entered": "MATERIÁL JSEM ZADAL",
+    "none": "ŽÁDNÝ MATERIÁL"
+  },
+  "en": {
+    "question": "Have you entered all the materials used?",
+    "enter": "ENTER MATERIAL",
+    "entered": "I HAVE ENTERED MATERIAL",
+    "none": "NO MATERIAL"
+  }
+};
+
 export default function SatiPage() {
   const params = useParams();
   const router = useRouter();
@@ -547,12 +580,12 @@ export default function SatiPage() {
       </section>
 
       {showMaterialReminder && roomId && (
-        <div role="dialog" aria-modal="true" aria-label={materialText.question} style={styles.modalOverlay}>
+        <div role="dialog" aria-modal="true" aria-label={materialReminderText[lang].question} style={styles.modalOverlay}>
           <div style={styles.modalCard}>
-            <h2>{materialText.question}</h2>
-            <button style={styles.saveButton} onClick={() => router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/material`)}>{materialText.enter}</button>
-            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{materialText.entered}</button>
-            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{materialText.none}</button>
+            <h2>{materialReminderText[lang].question}</h2>
+            <button style={styles.saveButton} onClick={() => router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/material`)}>{materialReminderText[lang].enter}</button>
+            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{materialReminderText[lang].entered}</button>
+            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{materialReminderText[lang].none}</button>
           </div>
         </div>
       )}
