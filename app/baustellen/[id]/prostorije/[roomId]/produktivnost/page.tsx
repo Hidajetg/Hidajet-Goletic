@@ -291,7 +291,7 @@ export default function ProduktivnostPage() {
   const params = useParams();
   const searchParams = useSearchParams();
   const requestedDate = searchParams.get("datum");
-  const productivityDate = requestedDate && /^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate) ? requestedDate : new Date().toLocaleDateString("en-CA");
+  const productivityDate = requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : new Date().toLocaleDateString("en-CA");
 
   const baustelleId = String(params.id);
   const roomId = String(params.roomId);
