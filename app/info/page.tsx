@@ -158,13 +158,10 @@ export default function InfoPage() {
 
     loadWorkers();
     loadMessages(id);
+    const refresh=()=>void loadMessages(id,true);
+    window.addEventListener("solstone-info-changed",refresh);
+    return ()=>window.removeEventListener("solstone-info-changed",refresh);
   }, [router]);
-
-  function playNotificationSound() {
-    const audio = new Audio("/sounds/notification.mp3");
-    audio.volume = 1;
-    audio.play().catch(() => {});
-  }
 
   async function loadWorkers() {
     const { data, error } = await supabase
@@ -180,7 +177,7 @@ export default function InfoPage() {
     setWorkers((data || []).filter((w:any)=>!w.archived_at));
   }
 
-  async function loadMessages(currentWorkerId: string) {
+  async function loadMessages(currentWorkerId: string, silent=false) {
     const { data, error } = await supabase
       .from("info_messages")
       .select("*")
@@ -188,7 +185,7 @@ export default function InfoPage() {
       .order("created_at", { ascending: false });
 
     if (error) {
-      alert(t.loadMessagesError + ": " + error.message);
+      if(!silent)alert(t.loadMessagesError + ": " + error.message);
       return;
     }
 
@@ -206,20 +203,17 @@ export default function InfoPage() {
       return;
     }
 
-    const { error } = await supabase.from("info_messages").insert({
-      message: message.trim(),
-      sender_id: Number(workerId),
-      sender_name: workerName,
-      visible_to_all: visibleToAll,
-      target_worker_id: visibleToAll ? null : Number(targetWorkerId),
-    });
-
-    if (error) {
-      alert(t.addError + ": " + error.message);
+    try {
+      const response=await fetch("/api/info-messages",{
+        method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({message:message.trim(),visible_to_all:visibleToAll,target_worker_id:visibleToAll?null:targetWorkerId})
+      });
+      if(!response.ok)throw new Error(String(response.status));
+    } catch(error) {
+      alert(t.addError + ": " + (error instanceof Error?error.message:String(error)));
       return;
     }
-
-    playNotificationSound();
+    window.dispatchEvent(new Event("solstone-info-sent"));
 
     setMessage("");
     setVisibleToAll(true);
