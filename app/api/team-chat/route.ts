@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "../../lib/supabase-admin";
-import { isSameOriginChatMutation, authorizedSiteIds, chatError, getChatUser, currentViennaDate } from "../../lib/team-chat";
+import { isSameOriginChatMutation, authorizedSiteIds, chatError, getChatUser } from "../../lib/team-chat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +14,7 @@ type RoomDisplay = {
   id: string; kind: RoomRow["kind"]; label: string; siteId?: string; peerId?: string;
   unread: number; lastMessageId: string | null;
   lastSender: string | null; lastAt: string | null;
+  lastSenderId?: string; lastPreview?: string;
 };
 
 async function createRoom(
@@ -48,9 +49,6 @@ export async function GET() {
   if (!user) return chatError("Prijava je istekla.", 401);
   try {
     const siteIds = await authorizedSiteIds(user);
-    const {data:today,error:todayError}=await supabaseAdmin.from("work_calendar").select("baustelle_id").eq("datum",currentViennaDate()).eq("worker_name",user.name);
-    if(todayError) throw todayError;
-    const notifySites=new Set((today??[]).map(row=>String(row.baustelle_id)));
     const [
       { data: sites, error: sitesError },
       { data: members, error: memberError },
@@ -87,7 +85,7 @@ export async function GET() {
     const rooms: RoomDisplay[] = await Promise.all(visible.map(async (room) => {
       const [{ data: last, error: lastError }, { data: read, error: readError }] = await Promise.all([
         supabaseAdmin.from("solstone_chat_messages")
-          .select("id,sender_id,created_at")
+          .select("id,sender_id,created_at,body,upload_id")
           .eq("room_id",room.id).order("created_at",{ascending:false}).limit(1).maybeSingle(),
         supabaseAdmin.from("solstone_chat_reads")
           .select("last_read_at").eq("room_id",room.id).eq("worker_id",user.id).maybeSingle(),
@@ -106,6 +104,8 @@ export async function GET() {
         lastMessageId: last?.id ?? null,
         lastSender: last ? (workerName.get(String(last.sender_id)) ?? "Mitarbeiter") : null,
         lastAt: last?.created_at ?? null,
+        lastSenderId: last ? String(last.sender_id) : undefined,
+        lastPreview: last ? (String(last.body ?? "").trim().slice(0,240) || (last.upload_id ? "📎" : "")) : undefined,
       };
     }));
 
@@ -124,7 +124,7 @@ export async function GET() {
     }
     rooms.sort((a,b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? ""));
     return NextResponse.json({
-      user, rooms, notificationSiteIds: [...notifySites], workers: (workers ?? []).filter(worker=>worker.active===true).map((worker) => ({
+      user, rooms, notificationSiteIds: siteIds, workers: (workers ?? []).filter(worker=>worker.active===true).map((worker) => ({
         id: String(worker.id), name: String(worker.name),
       })),
       unread: rooms.reduce((total,room) => total + room.unread,0),
