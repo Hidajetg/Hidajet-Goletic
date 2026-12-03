@@ -208,6 +208,14 @@ const translations: Record<AppLanguage, Record<string, string>> = {
   },
 };
 
+const materialReminderTranslations: Record<AppLanguage, { question: string; enter: string; entered: string; none: string }> = {
+  de: { question: "Hast du das gesamte verbrauchte Material erfasst?", enter: "MATERIAL ERFASSEN", entered: "MATERIAL BEREITS ERFASST", none: "KEIN MATERIAL" },
+  ba: { question: "Da li ste unijeli sav potrošeni materijal?", enter: "UNESI MATERIJAL", entered: "UNIO SAM MATERIJAL", none: "NEMA MATERIJALA" },
+  uz: { question: "Ishlatilgan barcha materiallarni kiritdingizmi?", enter: "MATERIAL KIRITISH", entered: "MATERIALNI KIRITDIM", none: "MATERIAL ISHLATILMADI" },
+  cz: { question: "Zadali jste veškerý spotřebovaný materiál?", enter: "ZADAT MATERIÁL", entered: "MATERIÁL JSEM ZADAL", none: "ŽÁDNÝ MATERIÁL" },
+  en: { question: "Have you entered all the materials used?", enter: "ENTER MATERIAL", entered: "I HAVE ENTERED MATERIAL", none: "NO MATERIAL" },
+};
+
 export default function SatiPage() {
   const params = useParams();
   const router = useRouter();
@@ -232,6 +240,7 @@ export default function SatiPage() {
   const [showMaterialReminder, setShowMaterialReminder] = useState(false);
 
   const t = translations[lang];
+  const materialText = materialReminderTranslations[lang];
 
   const vremenaPocetak: string[] = [];
   const vremenaKraj: string[] = [];
@@ -538,12 +547,12 @@ export default function SatiPage() {
       </section>
 
       {showMaterialReminder && roomId && (
-        <div role="dialog" aria-modal="true" aria-label="Material" style={styles.modalOverlay}>
+        <div role="dialog" aria-modal="true" aria-label={materialText.question} style={styles.modalOverlay}>
           <div style={styles.modalCard}>
-            <h2>{lang === "de" ? "Hast du das Material erfasst?" : lang === "en" ? "Have you recorded the material?" : "Da li ste unijeli materijal?"}</h2>
-            <button style={styles.saveButton} onClick={() => router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/material`)}>{lang === "de" ? "Material erfassen" : "Unesi materijal"}</button>
-            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{lang === "de" ? "Bereits erfasst" : "Unio sam materijal"}</button>
-            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{lang === "de" ? "Kein Material" : "Nema materijala"}</button>
+            <h2>{materialText.question}</h2>
+            <button style={styles.saveButton} onClick={() => router.push(`/baustellen/${baustelleId}/prostorije/${roomId}/material`)}>{materialText.enter}</button>
+            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{materialText.entered}</button>
+            <button style={styles.modalButton} onClick={() => setShowMaterialReminder(false)}>{materialText.none}</button>
           </div>
         </div>
       )}
