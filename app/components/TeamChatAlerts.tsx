@@ -1,106 +1,92 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { unlockNotificationAudio, playNotificationTone } from "../lib/notification-audio";
 import { readAppLanguage, type AppLanguage } from "../lib/language";
 
 type RoomSignal = {
-  id: string; kind?: string; siteId?: string; lastMessageId: string | null;
-  lastSender: string | null; unread: number;
+  id: string; label?: string; lastMessageId: string | null;
+  lastSender: string | null; lastSenderId?: string; lastPreview?: string;
+  lastAt?: string | null; unread: number;
+};
+const labels: Record<AppLanguage, {title:string; open:string; close:string; attachment:string}> = {
+  de:{title:"Neue Nachricht",open:"Öffnen",close:"Schließen",attachment:"Anhang"},
+  ba:{title:"Nova poruka",open:"Otvori",close:"Zatvori",attachment:"Prilog"},
+  uz:{title:"Yangi xabar",open:"Ochish",close:"Yopish",attachment:"Fayl"},
+  cz:{title:"Nová zpráva",open:"Otevřít",close:"Zavřít",attachment:"Příloha"},
+  en:{title:"New message",open:"Open",close:"Close",attachment:"Attachment"},
 };
 
-const VOICE_MESSAGES: Record<AppLanguage,string> = {
-  de:"Neue Nachricht von",ba:"Nova poruka od",uz:"Yangi xabar",
-  cz:"Nová zpráva od",en:"New message from",
-};
-const LOCALES: Record<AppLanguage,string> = {
-  de:"de-DE",ba:"bs-BA",uz:"uz-UZ",cz:"cs-CZ",en:"en-GB",
-};
-
-/**
- * Notifications while the web app/WebView is running.
- * Never subscribe to public Realtime rows or trust a client-supplied worker ID.
- * The server returns only authorized rooms for the scoped chat credential.
- */
 export default function TeamChatAlerts() {
+  const path = usePathname();
+  const loggedOut = !path || path === "/" || path.startsWith("/login");
+  const [notice,setNotice] = useState<RoomSignal|null>(null);
+  const [lang,setLang] = useState<AppLanguage>("de");
   const previous = useRef(new Map<string,string>());
+  const userId = useRef("");
   const initialized = useRef(false);
 
   useEffect(() => {
-    let active = true;
-    const unlock = () => unlockNotificationAudio();
+    if (loggedOut) {
+      previous.current.clear(); initialized.current=false; userId.current="";
+      setNotice(null); return;
+    }
+    let active=true, busy=false;
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    const unlock=()=>unlockNotificationAudio();
     document.addEventListener("pointerdown",unlock,{passive:true});
-
-    const announce = (sender: string) => {
-      const lang = readAppLanguage("de");
-      const phrase = lang === "uz"
-        ? sender + ": " + VOICE_MESSAGES.uz
-        : VOICE_MESSAGES[lang] + " " + sender;
-      if (localStorage.getItem("solstone_chat_sound") !== "false") playNotificationTone();
-      if (localStorage.getItem("solstone_chat_voice") === "true" &&
-          typeof window.speechSynthesis !== "undefined") {
-        const utterance = new SpeechSynthesisUtterance(phrase);
-        utterance.lang = LOCALES[lang];
-        utterance.rate = 0.95;
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(utterance);
-      }
-      const oldTitle = document.title;
-      document.title = "🔔 Solstone Team Chat";
-      setTimeout(() => {
-        if (document.title === "🔔 Solstone Team Chat") document.title = oldTitle;
-      },5000);
-    };
-
-    const poll = async () => {
-      if (document.visibilityState !== "visible" ||
-          window.location.pathname === "/login" ||
-          window.location.pathname === "/login-secure") return;
+    document.addEventListener("keydown",unlock);
+    const poll=async()=>{
+      if (!active||busy||document.visibilityState!=="visible") return;
+      busy=true;
       try {
-        const result = await fetch("/api/team-chat",{
-          credentials:"include",cache:"no-store",
-        });
-        if (!result.ok || !active) return;
-        const payload = await result.json();
-        const rooms: RoomSignal[] = Array.isArray(payload.rooms) ? payload.rooms : [];
-        const notifySites = new Set<string>(Array.isArray(payload.notificationSiteIds) ? payload.notificationSiteIds : []);
-        let newlyArrived: RoomSignal | null = null;
-
-        for (const room of rooms) {
-          const old = previous.current.get(room.id);
-          if (initialized.current &&
-              room.lastMessageId && old !== room.lastMessageId &&
-              room.unread > 0 && (room.kind !== "site" || notifySites.has(String(room.siteId))) && !newlyArrived) {
-            newlyArrived = room;
-          }
-          previous.current.set(room.id,room.lastMessageId ?? "");
+        const result=await fetch("/api/team-chat",{credentials:"include",cache:"no-store"});
+        if(!active)return;
+        if(result.status===401){previous.current.clear();initialized.current=false;userId.current="";setNotice(null);return;}
+        if(!result.ok)return;
+        const payload=await result.json();
+        if(!active)return;
+        const id=String(payload.user?.id??"");
+        if(!id)return;
+        if(userId.current!==id){previous.current.clear();initialized.current=false;userId.current=id;setNotice(null);}
+        const rooms:RoomSignal[]=Array.isArray(payload.rooms)?payload.rooms:[];
+        const arrived=rooms.filter(room=>initialized.current&&room.lastMessageId&&
+          previous.current.get(room.id)!==room.lastMessageId&&
+          room.lastSenderId&&room.lastSenderId!==id&&
+          (previous.current.has(room.id)||room.unread>0));
+        previous.current=new Map(rooms.map(room=>[room.id,room.lastMessageId??""]));
+        initialized.current=true;
+        window.dispatchEvent(new CustomEvent("solstone-chat-unread",{detail:Number(payload.unread)||0}));
+        if(arrived.length){
+          // An already-open chat may mark a message read before this poll.
+          // Compare message IDs, not unread counts or the worker's schedule.
+          setLang(readAppLanguage("de"));
+          setNotice(arrived[0]);
+          playNotificationTone();
+          for(const room of arrived)window.dispatchEvent(new CustomEvent("solstone-chat-message",{detail:room.id}));
+          if(hideTimer)clearTimeout(hideTimer);
+          hideTimer=setTimeout(()=>{if(active)setNotice(null);},12000);
         }
-        // Older in-memory rooms are no longer visible after schedule changes.
-        const allowed = new Set(rooms.map((room)=>room.id));
-        for (const id of previous.current.keys()) {
-          if (!allowed.has(id)) previous.current.delete(id);
-        }
-        initialized.current = true;
-        window.dispatchEvent(new CustomEvent("solstone-chat-unread",{
-          detail:Number(payload.unread) || 0,
-        }));
-        if (newlyArrived) announce(newlyArrived.lastSender ?? "Solstone");
-      } catch {
-        // Chat is not enabled on production yet; do not interrupt existing app.
-      }
+      }catch{}finally{busy=false;}
     };
-
-    const onVisibility = () => { if (active && document.visibilityState === "visible") void poll(); };
-    document.addEventListener("visibilitychange",onVisibility);
+    document.addEventListener("visibilitychange",poll);
     void poll();
-    const interval = setInterval(() => { if (active) void poll(); },10000);
-    return () => {
-      active = false;
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange",onVisibility);
-      document.removeEventListener("pointerdown",unlock);
-      window.speechSynthesis?.cancel();
-    };
-  },[]);
-  return null;
+    const interval=setInterval(poll,4000);
+    return()=>{active=false;clearInterval(interval);if(hideTimer)clearTimeout(hideTimer);
+      document.removeEventListener("visibilitychange",poll);document.removeEventListener("pointerdown",unlock);
+      document.removeEventListener("keydown",unlock);};
+  },[loggedOut]);
+
+  if(loggedOut||!notice)return null;
+  const t=labels[lang];
+  return <aside role="status" aria-live="polite" className="no-print" style={{position:"fixed",zIndex:2147483000,top:"max(12px, env(safe-area-inset-top))",left:"50%",transform:"translateX(-50%)",width:"min(92vw, 430px)",background:"#202020",color:"#fff",border:"1px solid #f97316",borderRadius:14,boxShadow:"0 6px 25px #0006",padding:14,display:"grid",gap:6}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+      <strong>🔔 {t.title}</strong>
+      <button type="button" aria-label={t.close} onClick={()=>setNotice(null)} style={{color:"white",fontSize:20,padding:"0 8px"}}>×</button>
+    </div>
+    <div style={{fontWeight:600,overflowWrap:"anywhere"}}>{notice.lastSender??"Solstone"} · {notice.label??"Team Chat"}</div>
+    {notice.lastPreview&&<div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:90,overflow:"auto"}}>{notice.lastPreview==="📎"?"📎 "+t.attachment:notice.lastPreview}</div>}
+    <a href={"/team-chat?roomId="+encodeURIComponent(notice.id)} onClick={()=>setNotice(null)} style={{color:"#ffad72",fontWeight:600}}>{t.open} →</a>
+  </aside>;
 }
