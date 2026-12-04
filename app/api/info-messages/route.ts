@@ -7,15 +7,27 @@ export const dynamic="force-dynamic";
 export const runtime="nodejs";
 const headers={"Cache-Control":"private, no-store"};
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers});
-export async function GET(){
+export async function GET(request:NextRequest){
   const user=await getVerifiedAppUser();
   if(!user)return json({error:"Unauthorized"},401);
-  const {data,error}=await supabaseAdmin.from("info_messages")
-    .select("id,message,sender_id,sender_name,created_at")
+  const query=supabaseAdmin.from("info_messages")
+    .select("id,message,sender_id,sender_name,created_at,visible_to_all,target_worker_id")
     .or(`visible_to_all.eq.true,target_worker_id.eq.${user.id}`)
-    .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100);
+    .order("created_at",{ascending:false}).order("id",{ascending:false});
+  const {data,error}=await (request.nextUrl.searchParams.get("full")==="1"?query:query.limit(100));
   if(error)return json({error:"Info unavailable"},503);
-  return json({userId:user.id,messages:data??[]});
+  const messages = (data ?? []).map(row=>({...row,alert:null as null | {kind:string;worker_name:string;work_date:string;hours:number|null}}));
+  if(user.isAdmin){
+    const {data:alerts,error:alertError}=await supabaseAdmin.from("admin_hours_alerts")
+      .select("id,worker_name,work_date,kind,hours,created_at").eq("admin_id",user.id)
+      .gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(100);
+    if(!alertError) for(const row of alerts??[]) messages.push({
+      id:-Number(row.id),message:"",sender_id:null,sender_name:"Solstone",created_at:row.created_at,visible_to_all:false,target_worker_id:Number(user.id),
+      alert:{kind:row.kind,worker_name:row.worker_name,work_date:row.work_date,hours:row.hours}
+    });
+  }
+  messages.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+  return json({userId:user.id,messages});
 }
 export async function POST(request:NextRequest){
   if(!isSameOriginChatMutation(request))return json({error:"Forbidden"},403);
@@ -46,4 +58,15 @@ export async function POST(request:NextRequest){
     });
     return json({id:data.id},201);
   }catch{console.error("Info message insert failed");return json({error:"Message could not be saved"},503);}
+}
+
+export async function DELETE(request:NextRequest){
+  if(!isSameOriginChatMutation(request))return json({error:"Forbidden"},403);
+  const user=await getVerifiedAppUser();
+  if(!user?.isAdmin)return json({error:"Forbidden"},403);
+  const id=Number(request.nextUrl.searchParams.get("id"));
+  if(!Number.isSafeInteger(id)||id>=0)return json({error:"Invalid alert"},400);
+  const {error}=await supabaseAdmin.from("admin_hours_alerts").delete().eq("id",-id).eq("admin_id",user.id);
+  if(error)return json({error:"Alert could not be deleted"},503);
+  return json({ok:true});
 }

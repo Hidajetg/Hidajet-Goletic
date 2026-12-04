@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
+import {infoMessageText} from "../lib/admin-hours-alert-text";
 import {usePathname} from "next/navigation";
 import {readAppLanguage,type AppLanguage} from "../lib/language";
 import {unlockNotificationAudio,playNotificationTone} from "../lib/notification-audio";
@@ -20,6 +21,7 @@ export default function InfoMessageAlerts(){
     if(loggedOut){setNotices([]);return;}
     let active=true,busy=false,userId="",initialized=false;
     const seen=new Set<string>();
+    let previousIds="";
     const unlock=()=>unlockNotificationAudio();
     let timer:ReturnType<typeof setTimeout>|undefined;
     const poll=async()=>{
@@ -35,6 +37,9 @@ export default function InfoMessageAlerts(){
         if(userId!==data.userId){userId=data.userId;seen.clear();initialized=false;setNotices([]);}
         const messages:Message[]=Array.isArray(data.messages)?data.messages:[];
         const arrived=initialized?messages.filter(m=>!seen.has(String(m.id))):[];
+        const ids=messages.map(m=>String(m.id)).sort().join(",");
+        if(initialized&&ids!==previousIds)window.dispatchEvent(new Event("solstone-info-changed"));
+        previousIds=ids;
         // Keep seen IDs for this session; old messages are never replayed on startup.
         for(const m of messages)seen.add(String(m.id));
         initialized=true;
@@ -60,7 +65,7 @@ export default function InfoMessageAlerts(){
   const t=labels[lang];
   return <aside role="status" aria-live="polite" className="no-print" style={{position:"fixed",zIndex:2147483001,top:"max(12px, env(safe-area-inset-top))",left:"50%",transform:"translateX(-50%)",width:"min(92vw, 430px)",background:"#202020",color:"#fff",border:"1px solid #f97316",borderRadius:14,boxShadow:"0 6px 25px #0006",padding:14,display:"grid",gap:8}}>
     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><strong>🔔 {t.title}</strong><button type="button" aria-label={t.close} onClick={()=>setNotices([])} style={{color:"white",fontSize:20,padding:"0 8px"}}>×</button></div>
-    {notices.map(m=><div key={m.id} style={{overflowWrap:"anywhere"}}><strong>{m.sender_name}</strong><div style={{whiteSpace:"pre-wrap",maxHeight:100,overflow:"auto"}}>{m.message}</div></div>)}
+    {notices.map(m=><div key={m.id} style={{overflowWrap:"anywhere"}}><strong>{m.sender_name}</strong><div style={{whiteSpace:"pre-wrap",maxHeight:100,overflow:"auto"}}>{infoMessageText(m,lang)}</div></div>)}
     <a href="/info" onClick={()=>setNotices([])} style={{color:"#ffad72",fontWeight:600}}>{t.open} →</a>
   </aside>;
 }
