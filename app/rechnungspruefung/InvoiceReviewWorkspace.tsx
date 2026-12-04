@@ -75,7 +75,27 @@ export default function InvoiceReviewWorkspace(){
   const [showPrompt,setShowPrompt]=useState(false);
   const review=detail?.review;
   useEffect(()=>{let active=true;const refresh=()=>request().then(d=>{if(active)setSites(d.sites??[]);}).catch(e=>{if(active)setError(e.message);});void refresh();window.addEventListener("focus",refresh);const timer=window.setInterval(refresh,30000);setProject(localStorage.getItem("solstone_invoice_chatgpt_project")||"");return()=>{active=false;window.removeEventListener("focus",refresh);window.clearInterval(timer);};},[]);
-  useEffect(()=>{if(!site||review?.status!=="pending")return;let active=true;const poll=()=>request(undefined,site).then(d=>{if(active)setDetail(d);}).catch(()=>{});const id=window.setInterval(poll,5000);return()=>{active=false;window.clearInterval(id);};},[site,review?.status]);
+  useEffect(()=>{
+    if(!site||review?.status!=="pending")return;
+    let active=true,inFlight=false;
+    const poll=async()=>{
+      if(!active||inFlight)return;
+      inFlight=true;
+      try{
+        const d:Detail=await request(undefined,site);
+        if(!active)return;
+        // The signed PDF URLs change with every request. Keep the existing
+        // document frames and frozen report while polling the review result.
+        setDetail(previous=>{
+          if(!previous||String(previous.review?.baustelle_id)!==site||previous.review?.status!=="pending"||previous.review?.id!==d.review?.id)return previous;
+          if(previous.review?.updated_at===d.review?.updated_at&&previous.review?.status===d.review?.status)return previous;
+          return {...previous,review:d.review};
+        });
+      }catch{}finally{inFlight=false;}
+    };
+    const id=window.setInterval(poll,5000);
+    return()=>{active=false;window.clearInterval(id);};
+  },[site,review?.status]);
   async function choose(value:string){setSite(value);setDetail(null);setError("");setMessage("");setConfirmApproval(false);setShowPrompt(false);if(!value)return;setBusy(true);try{setDetail(await request({action:"open",site:value}));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   async function action(name:string,extra:Record<string,unknown>={}){if(!review||busy)return;setBusy(true);setError("");setMessage("");try{const d=await request({action:name,site,id:review.id,...extra});setDetail(d);if(name==="start")setMessage("Prüfauftrag gespeichert. ChatGPT mit der vorbereiteten Anweisung starten.");if(name==="approve"){setSites(previous=>previous.filter(s=>String(s.id)!==site));setMessage("Rechnung freigegeben. Die Kalkulation folgt als nächster Schritt.");}setConfirmApproval(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   async function upload(kind:"offer"|"invoice",file:File){
