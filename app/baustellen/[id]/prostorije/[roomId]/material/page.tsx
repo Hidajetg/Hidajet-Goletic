@@ -374,46 +374,19 @@ export default function RoomMaterialPage() {
       return;
     }
 
-    const { data: existing, error: existingError } = await supabase
-      .from("room_material")
-      .select("*")
-      .eq("room_id", Number(roomId))
-      .eq("material_id", Number(material.id))
-      .maybeSingle();
-
-    if (existingError) {
-      alert("CHECK EXISTING ROOM MATERIAL: " + existingError.message);
+    const { error } = await supabase.from("room_material").insert([
+      {
+        room_id: Number(roomId),
+        material_id: Number(material.id),
+        kolicina: toNumber(kolicina),
+        custom_naziv: null,
+        custom_jedinica: null,
+        ...actorFields(),
+      },
+    ]);
+    if (error) {
+      alert("INSERT ROOM MATERIAL: " + error.message);
       return;
-    }
-
-    if (existing) {
-      const { error } = await supabase
-        .from("room_material")
-        .update({ ...actorFields(), kolicina: toNumber(existing.kolicina) + toNumber(kolicina),
-        })
-        .eq("id", existing.id);
-
-      if (error) {
-        alert("UPDATE ROOM MATERIAL: " + error.message);
-        return;
-      }
-    } else {
-      const { error } = await supabase.from("room_material").insert([
-        {
-          room_id: Number(roomId),
-          material_id: Number(material.id),
-          kolicina: toNumber(kolicina),
-          custom_naziv: null,
-          ...actorFields(),
-          custom_jedinica: null,
-          ...actorFields(),
-        },
-      ]);
-
-      if (error) {
-        alert("INSERT ROOM MATERIAL: " + error.message);
-        return;
-      }
     }
 
     setKolicine((prev) => ({ ...prev, [material.id]: "" }));
