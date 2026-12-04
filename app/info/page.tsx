@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { infoMessageText } from "../lib/admin-hours-alert-text";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../lib/supabase";
@@ -178,18 +179,13 @@ export default function InfoPage() {
   }
 
   async function loadMessages(currentWorkerId: string, silent=false) {
-    const { data, error } = await supabase
-      .from("info_messages")
-      .select("*")
-      .or(`visible_to_all.eq.true,target_worker_id.eq.${currentWorkerId}`)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      if(!silent)alert(t.loadMessagesError + ": " + error.message);
-      return;
-    }
-
-    setMessages(data || []);
+    if(!currentWorkerId)return;
+    try{
+      const response=await fetch("/api/info-messages?full=1",{credentials:"include",cache:"no-store"});
+      if(!response.ok)throw new Error(String(response.status));
+      const data=await response.json();
+      setMessages(data.messages??[]);
+    }catch(error){if(!silent)alert(t.loadMessagesError);}
   }
 
   async function addMessage() {
@@ -225,6 +221,15 @@ export default function InfoPage() {
     const ok = confirm(t.deleteConfirm);
     if (!ok) return;
 
+    if(id<0){
+      try{
+        const response=await fetch("/api/info-messages?id="+id,{method:"DELETE",credentials:"include"});
+        if(!response.ok)throw new Error(String(response.status));
+        window.dispatchEvent(new Event("solstone-info-sent"));
+        await loadMessages(workerId);
+      }catch{alert(t.deleteError);}
+      return;
+    }
     const { error } = await supabase
       .from("info_messages")
       .delete()
@@ -313,7 +318,7 @@ export default function InfoPage() {
                 <span>{formatDateTime(msg.created_at)}</span>
               </div>
 
-              <p style={messageTextStyle}>{msg.message}</p>
+              <p style={messageTextStyle}>{infoMessageText(msg,lang)}</p>
 
               <div style={messageFooterStyle}>
                 <span>{msg.visible_to_all ? t.visibleAll : t.visibleOne}</span>
