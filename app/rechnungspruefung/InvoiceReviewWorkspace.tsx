@@ -94,7 +94,7 @@ export default function InvoiceReviewWorkspace(){
     }catch(e){setError(e instanceof Error?e.message:"Upload fehlgeschlagen.");}finally{setBusy(false);}
   }
   async function downloadPackage(){if(!detail||busy)return;setBusy(true);setError("");try{const zip=new JSZip();zip.file("Baustellenbericht.json",JSON.stringify(detail.report,null,2));for(const [url,name] of ([[detail.offerUrl,"Angebot.pdf"],[detail.invoiceUrl,"Rechnung.pdf"]] as const))if(url){const res=await fetch(url);if(!res.ok)throw Error("PDF konnte nicht geladen werden.");zip.file(name,await res.blob());}saveBlob(await zip.generateAsync({type:"blob"}),"Rechnungspruefung-"+site+".zip");}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
-  function startReview(){if(!review||busy||processing)return;if(window.confirm("Automatische Prüfung über den vorhandenen OpenAI API-Schlüssel starten? Es können nutzungsabhängige API-Kosten zusätzlich zum ChatGPT-Abo entstehen. Keine automatische Wiederholung."))void action("start",{acceptApiCosts:true});}
+  function startReview(){if(!review||busy||processing)return;void action("start",{acceptApiCosts:true});}
   const draft=review?.status==="draft";
   return <main className="ir-workspace">
     <header className="ir-nav"><Link href="/dashboard">← Dashboard</Link><span className="ir-separator">/</span><span>Rechnungsprüfung</span><span className="ir-navend">SOLSTONE · ADMIN</span></header>
