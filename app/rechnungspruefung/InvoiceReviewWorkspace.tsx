@@ -8,8 +8,9 @@ import JSZip from "jszip";
 type Site={id:number;naziv:string;lokacija:string|null;review_date:string;date_source:"archive"|"last_work"};
 type Entry=Record<string,unknown>;
 type Report={site:{id:number;name:string;location?:string;description?:string};rooms:Entry[];productivity:Entry[];hours:Entry[];room_material:Entry[];site_material:Entry[];regie:Entry[];notes:Entry[]};
-type Item={position?:string;description?:string;status?:string;offered?:string|number;actual?:string|number;unit?:string;invoice?:string;offer_price?:string;invoice_price?:string;difference?:string;reason?:string;evidence?:string[]};
-type Result={summary?:string;items?:Item[]};
+type Item={offer_position?:string;invoice_position?:string;is_additional?:boolean;position?:string;description?:string;status?:string;offered?:string|number;actual?:string|number;unit?:string;invoice?:string;offer_price?:string;invoice_price?:string;difference?:string;reason?:string;evidence?:string[]};
+type Result={comparison_version?:number;summary?:string;items?:Item[]};
+type ResultView="table"|"detail";
 type Review={id:string;baustelle_id:number;status:"draft"|"pending"|"completed"|"approved";offer_name:string|null;invoice_name:string|null;result:Result|null;requested_at:string|null;approved_at:string|null;updated_at:string;processing_started_at:string|null;processing_error:string|null;ai_usage?:{model?:string;input_tokens?:number;output_tokens?:number;total_tokens?:number}|null};
 type Detail={report:Report;review:Review|null;offerUrl:string|null;invoiceUrl:string|null};
 const endpoint="/api/rechnungspruefung";
@@ -44,11 +45,55 @@ function FilePaper({url,name,label,disabled,onFile}:{url:string|null;name:string
     {url?<div className="ir-paper ir-pdf"><iframe title={label} src={url+"#toolbar=0&navpanes=0"} /></div>:<Paper><div className="ir-empty"><div className="ir-fileicon">▤</div><b>{name||label}</b><span>{name?"PDF-Vorschau nicht verfügbar":label==="Rechnung"?"Optional – kann später ergänzt werden":"Angebot als PDF hinzufügen"}</span><button disabled={disabled} onClick={()=>input.current?.click()}>PDF auswählen</button></div></Paper>}
     {name&&<div className="ir-filename" title={name}>{name}</div>}</>;
 }
-function ResultPaper({review}:{review:Review|null}){
+function quantity(value:unknown,unit?:string){
+  const v=str(value).trim();
+  return unit&&/^-?\d+(?:[.,]\d+)?$/.test(v)?v+" "+unit:v||"—";
+}
+function ResultPaper({review,view}:{review:Review|null;view:ResultView}){
   const result=review?.result;
   const items=Array.isArray(result?.items)?result.items:[];
   if(!result)return <Paper><div className="ir-empty"><div className="ir-fileicon">☷</div><b>{review?.processing_started_at&&Date.now()-Date.parse(review.processing_started_at)<310000?"Prüfung läuft …":review?.processing_error?"Prüfung fehlgeschlagen":review?.status==="pending"?"Prüfung bereit":"Noch keine Prüfung"}</b><span>{review?.processing_error|| (review?.processing_started_at&&Date.now()-Date.parse(review.processing_started_at)<310000?"Dokumente werden analysiert. Das Ergebnis erscheint automatisch.":review?.status==="pending"?"Unterlagen gespeichert. Prüfung starten.":"Baustelle und Angebot auswählen, dann Prüfung starten.")}</span></div></Paper>;
-  return <Paper><div className="ir-docbrand">SOLSTONE <span>PRÜFERGEBNIS</span></div><h2>Vergleich</h2>{review?.ai_usage?.total_tokens!=null&&<small>AI-Verbrauch: {review.ai_usage.total_tokens.toLocaleString("de-AT")} Tokens</small>}{result.summary&&<p>{result.summary}</p>}<div className="ir-summary">{Object.entries(categories).map(([k,c])=><span key={k} style={{color:c.color}}>{items.filter(i=>i.status===k).length} {c.label}</span>)}</div>{items.map((i,n)=>{const c=categories[i.status??""]??categories.review;return <article className="ir-result" key={n} style={{borderLeftColor:c.color}}><b style={{color:c.color}}>{c.label}</b><h3>{i.position?i.position+" · ":""}{i.description}</h3><div>Angebot: {str(i.offered)} {i.unit||""} / Ist: {str(i.actual)} {i.unit||""}</div>{i.invoice&&<div>Rechnung: {i.invoice} {i.unit||""}</div>}{(i.offer_price||i.invoice_price)&&<div>Preis Angebot: {i.offer_price||"—"} / Rechnung: {i.invoice_price||"—"}</div>}{i.difference&&<p><b>{i.difference}</b></p>}<p>{i.reason}</p>{Array.isArray(i.evidence)&&i.evidence.length>0&&<small>Belege: {i.evidence.map(str).join(" · ")}</small>}</article>;})}</Paper>;
+  const current=result.comparison_version===2;
+  const hasInvoice=!!review?.invoice_name;
+  const additional=(i:Item)=>i.is_additional===true||i.status==="extra";
+  const position=(i:Item)=>current?(i.offer_position&&i.offer_position!=="—"?i.offer_position:i.invoice_position&&i.invoice_position!=="—"?i.invoice_position:"Zusatz"):(i.position||"—");
+  const differentNumber=(i:Item)=>current&&i.offer_position&&i.invoice_position&&i.offer_position!=="—"&&i.invoice_position!=="—"&&i.offer_position!==i.invoice_position;
+  const status=(i:Item)=>{
+    if(!current)return {label:"Altprüfung",symbol:"?",color:"#64748b",className:"legacy"};
+    if(i.status==="ok")return {label:hasInvoice?"Rechnung stimmt":"Menge stimmt",symbol:"✓",color:"#166534",className:"ok"};
+    if(i.status==="difference")return {label:hasInvoice?"Rechnung abweichend":"Angebot abweichend",symbol:"✕",color:hasInvoice?"#b91c1c":"#92400e",className:hasInvoice?"bad":"warn"};
+    if(i.status==="extra")return {label:"Zusatzleistung",symbol:"+",color:"#1d4ed8",className:"extra"};
+    return {label:i.status==="missing"?"Nachweis fehlt":"Manuell prüfen",symbol:"!",color:"#92400e",className:"warn"};
+  };
+  const ordered=[...items].sort((a,b)=>{if(additional(a)!==additional(b))return additional(a)?1:-1;return position(a).localeCompare(position(b),"de-AT",{numeric:true});});
+  const discrepancies=ordered.filter(i=>i.status!=="ok"&&i.status!=="extra");
+  const extras=ordered.filter(additional);
+  return <Paper>
+    <div className="ir-docbrand">SOLSTONE <span>PRÜFERGEBNIS</span></div>
+    <h2>{view==="table"?"Positionsprüfung":"Ausführliche Prüfung"}</h2>
+    {!current&&<p className="ir-legacy">Vorherige Prüfung (inkl. Preise). Für die neue Mengenbewertung bitte „Erneut prüfen“ verwenden. Die alten Bewertungen werden nicht als neue Rechnungsfreigabe interpretiert.</p>}
+    {current&&!hasInvoice&&<p className="ir-legacy">Ohne Rechnung: Vergleich Angebot / Solstone.</p>}
+    {view==="table"?<>
+      <div className="ir-qty-scroll"><table className="ir-qty-table">
+        <colgroup><col style={{width:"12%"}}/><col style={{width:hasInvoice?"30%":"36%"}}/><col style={{width:hasInvoice?"16%":"22%"}}/><col style={{width:hasInvoice?"18%":"22%"}}/>{hasInvoice&&<col style={{width:"17%"}}/>}<col style={{width:hasInvoice?"7%":"8%"}}/></colgroup>
+        <thead><tr><th>Pos.</th><th>Leistung</th><th>Angebot</th><th>Solstone</th>{hasInvoice&&<th>Rechnung</th>}<th aria-label="Status">✓</th></tr></thead>
+        <tbody>{ordered.map((item,n)=>{const c=status(item);return <tr key={n}>
+          <td><b>{position(item)}</b>{differentNumber(item)&&<small className="ir-pos-link" title="Rechnungsposition">→ {item.invoice_position}</small>}</td>
+          <td>{item.description}{additional(item)&&<small className="ir-extra-label">+ Zusatz</small>}</td>
+          <td>{quantity(item.offered,current?undefined:item.unit)}</td><td>{quantity(item.actual,current?undefined:item.unit)}</td>
+          {hasInvoice&&<td className={"ir-qty-"+c.className}>{quantity(item.invoice,current?undefined:item.unit)}</td>}
+          <td className={"ir-qty-status ir-qty-"+c.className} title={c.label} aria-label={c.label}>{c.symbol}</td>
+        </tr>;})}</tbody>
+      </table></div>
+      <h3 className="ir-issue-heading">{current?hasInvoice?"Abweichungen / offene Nachweise":"Abweichungen vom Angebot / offene Nachweise":"Frühere Feststellungen"}</h3>
+      {discrepancies.length===0?<p className="ir-no-issues">{current?"Keine Abweichungen oder offenen Nachweise ausgewiesen.":"Keine früheren Abweichungen ausgewiesen."}</p>:discrepancies.map((i,n)=>{const c=status(i);return <article className="ir-issue" key={n} style={{borderLeftColor:c.color}}><b style={{color:c.color}}>{c.symbol} Pos. {position(i)} · {i.description}</b><div>{current?i.difference&&i.difference!=="—"?i.difference:i.reason:i.reason}</div></article>;})}
+      <h3 className="ir-extra-heading">Zusatzleistungen</h3>
+      {extras.length===0?<p>Keine Zusatzleistungen ausgewiesen.</p>:extras.map((i,n)=><article className="ir-issue" key={n} style={{borderLeftColor:"#1d4ed8"}}><b style={{color:"#1d4ed8"}}>+ {i.description}</b><div>Solstone: {quantity(i.actual,current?undefined:i.unit)}{hasInvoice&&" · Rechnung: "+quantity(i.invoice,current?undefined:i.unit)}</div>{current&&i.status!=="ok"&&<div>{i.difference}</div>}</article>)}
+    </>:<>
+      {result.summary&&<p>{result.summary}</p>}
+      {ordered.map((i,n)=>{const c=status(i);return <article className="ir-result" key={n} style={{borderLeftColor:c.color}}><b style={{color:c.color}}>{c.symbol} {c.label}</b>{additional(i)&&<span className="ir-extra-label"> + Zusatzleistung</span>}<h3>Pos. {position(i)}{differentNumber(i)?" → "+i.invoice_position:""} · {i.description}</h3><div>Angebot: {quantity(i.offered,current?undefined:i.unit)} / Solstone: {quantity(i.actual,current?undefined:i.unit)}</div>{hasInvoice&&<div className={"ir-qty-"+c.className}>Rechnung: {quantity(i.invoice,current?undefined:i.unit)}</div>}{i.difference&&i.difference!=="—"&&<p><b>{i.difference}</b></p>}<p>{i.reason}</p>{Array.isArray(i.evidence)&&i.evidence.length>0&&<small>Belege: {i.evidence.map(str).join(" · ")}</small>}</article>;})}
+    </>}
+  </Paper>;
 }
 export default function InvoiceReviewWorkspace(){
   const [sites,setSites]=useState<Site[]>([]);
@@ -58,6 +103,7 @@ export default function InvoiceReviewWorkspace(){
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const [confirmApproval,setConfirmApproval]=useState(false);
+  const [resultView,setResultView]=useState<ResultView>("table");
   const review=detail?.review;
   const processing=review?.status==="pending"&&!!review.processing_started_at&&Date.now()-Date.parse(review.processing_started_at)<310000;
   useEffect(()=>{let active=true;const refresh=()=>request().then(d=>{if(active)setSites(d.sites??[]);}).catch(e=>{if(active)setError(e.message);});void refresh();window.addEventListener("focus",refresh);const timer=window.setInterval(refresh,30000);return()=>{active=false;window.removeEventListener("focus",refresh);window.clearInterval(timer);};},[]);
@@ -82,7 +128,7 @@ export default function InvoiceReviewWorkspace(){
     const id=window.setInterval(poll,5000);
     return()=>{active=false;window.clearInterval(id);};
   },[site,review?.status]);
-  async function choose(value:string){setSite(value);setDetail(null);setError("");setMessage("");setConfirmApproval(false);if(!value)return;setBusy(true);try{setDetail(await request({action:"open",site:value}));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+  async function choose(value:string){setResultView("table");setSite(value);setDetail(null);setError("");setMessage("");setConfirmApproval(false);if(!value)return;setBusy(true);try{setDetail(await request({action:"open",site:value}));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   async function action(name:string,extra:Record<string,unknown>={}){if(!review||busy)return;setBusy(true);setError("");setMessage("");try{const d=await request({action:name,site,id:review.id,...extra});setDetail(previous=>name==="start"&&previous?{...previous,review:d.review}:d);if(name==="start"){if(d.review?.processing_error)setError(d.review.processing_error);else if(d.review?.status==="completed")setMessage("Prüfung abgeschlossen. Ergebnis bitte kontrollieren.");}if(name==="approve"){setSites(previous=>previous.filter(s=>String(s.id)!==site));setMessage("Rechnung freigegeben. Die Kalkulation folgt als nächster Schritt.");}setConfirmApproval(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   async function upload(kind:"offer"|"invoice",file:File){
     if(!review||busy||review.status!=="draft")return;
@@ -106,7 +152,7 @@ export default function InvoiceReviewWorkspace(){
     <section className="ir-grid">
       <section className="ir-panel"><h2><span>01</span> Baustellenbericht</h2><div className="ir-paneltools">{detail?<><a target="_blank" rel="noreferrer" href={"/baustellen/archiv/"+site}>Archivbericht ↗</a><button onClick={()=>saveBlob(new Blob([JSON.stringify(detail.report,null,2)],{type:"application/json"}),"Baustellenbericht-"+site+".json")}>↓ Daten</button></>:<span>Aus dem Archiv</span>}</div>{detail?<ReportPaper report={detail.report}/>:<Paper><div className="ir-empty"><div className="ir-fileicon">▤</div><b>Baustelle auswählen</b><span>Der Bericht erscheint automatisch.</span></div></Paper>}</section>
       <section className="ir-panel"><h2><span>02</span> Angebot</h2><FilePaper url={detail?.offerUrl??null} name={review?.offer_name??null} label="Angebot" disabled={busy||!draft} onFile={f=>void upload("offer",f)}/></section>
-      <section className="ir-panel"><h2><span>03</span> Vergleich / Prüfung</h2><div className="ir-paneltools"><span>AI · Soll / Ist</span>{review?.status==="completed"&&<button disabled={busy} onClick={()=>{if(window.confirm("Prüfung zurücksetzen? Das aktuelle Ergebnis wird ersetzt."))void action("reopen");}}>Erneut prüfen</button>}</div><ResultPaper review={review??null}/></section>
+      <section className="ir-panel"><h2><span>03</span> Vergleich / Prüfung</h2><div className="ir-paneltools"><div className="ir-viewtoggle" role="group" aria-label="Ansicht"><button type="button" aria-pressed={resultView==="table"} onClick={()=>setResultView("table")}>▦ Tabelle</button><button type="button" aria-pressed={resultView==="detail"} onClick={()=>setResultView("detail")}>☰ Ausführlich</button></div>{review?.status==="completed"&&<button disabled={busy} onClick={()=>{if(window.confirm("Prüfung zurücksetzen? Das aktuelle Ergebnis wird ersetzt."))void action("reopen");}}>Erneut prüfen</button>}</div><ResultPaper review={review??null} view={resultView}/></section>
       <section className="ir-panel"><h2><span>04</span> Rechnung <small>optional</small></h2><FilePaper url={detail?.invoiceUrl??null} name={review?.invoice_name??null} label="Rechnung" disabled={busy||!draft} onFile={f=>void upload("invoice",f)}/></section>
     </section>
     {review?.status==="completed"&&<footer className="ir-approval"><label><input type="checkbox" checked={confirmApproval} onChange={e=>setConfirmApproval(e.target.checked)} disabled={!review.invoice_name}/> Ich habe die Rechnung geprüft und bestätige die Korrektheit.</label><button className="ir-primary" disabled={busy||!review.invoice_name||!confirmApproval} onClick={()=>void action("approve")}>✓ Rechnung freigeben</button>{!review.invoice_name&&<small>Für die Freigabe muss eine Rechnung vorliegen. Über „Erneut prüfen“ kann sie ergänzt werden.</small>}</footer>}
@@ -121,6 +167,7 @@ export default function InvoiceReviewWorkspace(){
       .ir-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start}.ir-panel{min-width:0;background:#191e23;border:1px solid #303a43;border-radius:8px;padding:10px;overflow:hidden}.ir-panel>h2{display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 8px;font-weight:700;white-space:normal}.ir-panel>h2 span{font-size:10px;letter-spacing:1px;color:#94a3b8}.ir-panel>h2 small{margin-left:auto;font-size:10px;color:#9aa7b2;font-weight:400}.ir-paneltools{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:35px;font-size:11px;color:#aab8c5;margin-bottom:8px;flex-wrap:wrap}.ir-paneltools button{padding:5px 8px;font-size:11px}
       .ir-paper{position:relative;width:100%;aspect-ratio:210/297;background:#fff;color:#252c33;border-radius:3px;box-shadow:0 2px 6px #0005;padding:clamp(10px,1vw,20px);overflow:auto;font:12px/1.4 Arial,sans-serif}.ir-paper h2{font-size:18px;margin:12px 0 7px;overflow-wrap:anywhere}.ir-paper h3{font-size:12px;margin:15px 0 6px;color:#2d3b48}.ir-paper p{margin:5px 0;overflow-wrap:anywhere}.ir-docbrand{font-size:12px;font-weight:800;letter-spacing:.7px;border-bottom:2px solid #0f766e;padding-bottom:7px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px}.ir-docbrand span{font-size:9px;color:#687581}.ir-stats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;font-size:10px}.ir-stats span{background:#edf3f6;padding:6px;border-radius:4px}.ir-paper table{width:100%;border-collapse:collapse;font-size:10px;table-layout:fixed}.ir-paper th,.ir-paper td{border-bottom:1px solid #e1e6eb;padding:4px;text-align:left;overflow-wrap:anywhere;vertical-align:top}.ir-paper th{background:#edf2f6}.ir-paper .ir-pdf{padding:0}.ir-pdf{padding:0}.ir-pdf iframe{display:block;width:100%;height:100%;border:0}.ir-empty{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:10px;color:#6b7783;padding:10px}.ir-empty b{font-size:14px;color:#35414b}.ir-empty .ir-fileicon{font-size:44px;line-height:1;color:#9aabb8}.ir-empty button{background:#e5edf3;color:#334155;border-color:#c3d0db}.ir-filename{font-size:11px;color:#aab8c5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:8px}
       .ir-summary{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}.ir-summary span{font-size:10px;border:1px solid #dfe5eb;padding:4px;border-radius:4px}.ir-result{padding:8px;margin:8px 0;background:#f3f5f7;border-left:3px solid}.ir-result h3{margin:5px 0}.ir-result small{color:#52616e;overflow-wrap:anywhere}.ir-error,.ir-message{padding:9px 12px;border-radius:6px;margin-bottom:10px}.ir-error{background:#521f26;color:#ffd9df}.ir-message{background:#163b35;color:#b8f1dd}.ir-handoff,.ir-approval,.ir-settings{display:flex;align-items:center;flex-wrap:wrap;gap:9px;padding:10px 12px;background:#1a2930;border:1px solid #34525a;border-radius:7px;margin-bottom:12px}.ir-handoff div{margin-right:auto}.ir-handoff small{display:block;color:#a4b9c3;font-size:11px}.ir-approval{margin-top:12px}.ir-approval label{display:flex;align-items:center;gap:7px;flex:1}.ir-settings label{flex:1;min-width:240px;font-size:12px}.ir-prompt{min-height:160px;margin-bottom:10px}
+      .ir-viewtoggle{display:flex;gap:3px;flex-wrap:wrap}.ir-viewtoggle button[aria-pressed=true]{background:#087e70;border-color:#169789;color:#fff}.ir-viewtoggle button{padding:5px 7px}.ir-qty-scroll{overflow-x:auto}.ir-paper .ir-qty-table{font-size:10px;line-height:1.35;table-layout:fixed;min-width:290px}.ir-paper .ir-qty-table th,.ir-paper .ir-qty-table td{padding:6px 3px;vertical-align:top;word-break:normal;overflow-wrap:anywhere}.ir-paper .ir-qty-table th{font-size:9px;white-space:normal;color:#334155}.ir-qty-ok{color:#166534;background:#e8f5e9;font-weight:650}.ir-qty-bad{color:#b91c1c;background:#fee2e2;font-weight:700}.ir-qty-warn{color:#92400e;background:#fff2d6}.ir-qty-extra{color:#1d4ed8;background:#eaf1ff}.ir-qty-legacy{color:#64748b}.ir-paper .ir-qty-status{text-align:center;font-weight:800;font-size:12px}.ir-pos-link,.ir-extra-label{display:block;color:#1d4ed8;font-size:9px;font-weight:650}.ir-paper .ir-issue-heading{color:#b91c1c;border-bottom:1px solid #e5e7eb;padding-bottom:5px}.ir-paper .ir-extra-heading{color:#1d4ed8;border-bottom:1px solid #e5e7eb;padding-bottom:5px}.ir-issue{border-left:3px solid;margin:6px 0;padding:6px 8px;background:#f5f7f9;font-size:11px;overflow-wrap:anywhere}.ir-issue div{margin-top:3px}.ir-no-issues{color:#166534}.ir-legacy{padding:7px;background:#fef3c7;color:#78350f;border-radius:4px;font-size:11px}
       @media(min-width:1600px){.ir-workspace{padding:14px 24px}.ir-grid{gap:14px}.ir-panel{padding:12px}.ir-paper{font-size:13px}.ir-paper table{font-size:11px}}
       @media(max-width:1050px){.ir-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
       @media(max-width:550px){.ir-workspace{padding:10px}.ir-grid{grid-template-columns:minmax(0,1fr)}.ir-navend{display:none}.ir-select{min-width:100%}.ir-actions{margin-left:0}}
