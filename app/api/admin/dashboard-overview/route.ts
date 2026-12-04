@@ -72,8 +72,8 @@ export async function GET(req: NextRequest) {
         .select("id,baustelle_id,radnik,posao,pozicija,kolicina,jedinica,created_at")
         .gte("created_at", windowStart).lt("created_at", windowEnd)
         .order("created_at", { ascending: false }).limit(300),
-      supabaseAdmin.from("baustelle_material")
-        .select("id,baustelle_id,materijal,custom_naziv,kolicina,jedinica,created_at")
+      supabaseAdmin.from("material_change_events")
+        .select("id,baustelle_id,room_name,material_name,unit,delta,total,kind,worker_name,created_at")
         .gte("created_at", windowStart).lt("created_at", windowEnd)
         .order("created_at", { ascending: false }).limit(300),
     ]);
@@ -115,6 +115,10 @@ export async function GET(req: NextRequest) {
     const photos = (photosDay.data ?? []).filter(a => todayLocal(a.created_at));
     const workHours = (hoursDay.data ?? []).filter(a => todayLocal(a.created_at));
     const production = (workDay.data ?? []).filter(a => todayLocal(a.created_at));
+    if (materialDay.error) {
+      console.error("Material change overview failed", materialDay.error.message);
+      return NextResponse.json({ error: "Materialübersicht derzeit nicht verfügbar." }, { status: 503, headers: noStore });
+    }
     const materials = (materialDay.data ?? []).filter(a => todayLocal(a.created_at));
     const dailyActivities = [
       ...photos.map(p => ({
@@ -137,11 +141,12 @@ export async function GET(req: NextRequest) {
       })),
       ...materials.map(m => ({
         id: "material-" + m.id, type: "material", at: m.created_at,
-        actor: "", site: byId.get(String(m.baustelle_id))?.naziv ?? "Baustelle",
+        actor: m.worker_name ?? "", site: byId.get(String(m.baustelle_id))?.naziv ?? "Baustelle",
         siteId: m.baustelle_id,
-        title: "Material", detail: m.custom_naziv || m.materijal || "",
+        title: m.kind === "snapshot" ? "Materialbestand" : Number(m.delta) > 0 ? "Material hinzugefügt" : "Material korrigiert",
+        detail: [m.room_name, m.material_name, m.kind === "snapshot" ? ("Bestand: " + m.total + " " + (m.unit || "")) : ((Number(m.delta) > 0 ? "+" : "") + m.delta + " " + (m.unit || "") + " · Gesamt: " + m.total + " " + (m.unit || ""))].filter(Boolean).join(" · "),
       })),
-    ].sort((a,b) => Date.parse(b.at || "0") - Date.parse(a.at || "0")).slice(0,30);
+    ].sort((a,b) => Date.parse(b.at || "0") - Date.parse(a.at || "0"));
     return NextResponse.json({
       week, start, end, today, rows,
       dayCounts: { photo: photos.length, hours: workHours.length, work: production.length, material: materials.length },

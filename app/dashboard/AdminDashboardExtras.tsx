@@ -62,7 +62,16 @@ export default function AdminDashboardExtras({ language }: { language?: AppLangu
   useEffect(() => {
     const ctrl = new AbortController();
     void load(date, ctrl.signal);
-    return () => ctrl.abort();
+    const refresh = () => { if (!document.hidden && !ctrl.signal.aborted) void load(date, ctrl.signal); };
+    const timer = window.setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      ctrl.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [date, load]);
   const workers = useMemo(() => [...new Set((schedule?.rows || []).map(r => r.worker).filter(Boolean))].sort((a,b) => a.localeCompare(b, "de-AT")), [schedule]);
   const activeLang = language ?? lang;
