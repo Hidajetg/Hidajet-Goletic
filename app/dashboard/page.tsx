@@ -639,7 +639,7 @@ export default function DashboardPage() {
         </button>
       </div>
 
-      {(isAdmin || messages.length > 0) && (
+      {messages.length > 0 && (
         <section className={isAdmin ? "solstone-original-info" : undefined} style={infoBoxStyle}>
           <h2 style={infoTitleStyle}>📢 {t.info}</h2>
 
