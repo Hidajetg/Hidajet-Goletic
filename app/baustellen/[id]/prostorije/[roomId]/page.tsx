@@ -230,6 +230,48 @@ export default function RoomDetailPage() {
 
   const t = translations[lang] || translations.ba;
 
+  const [done, setDone] = useState<boolean[]>([false, false, false, false]);
+  const doneLabel = ({de:"Erfasst",ba:"Dodano",uz:"Qo‘shildi",en:"Added",cz:"Přidáno"} as Record<string,string>)[lang] || "Dodano";
+
+  useEffect(() => {
+    let active = true;
+    const localParts = (date: Date) => new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Vienna", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", hourCycle:"h23"
+    }).formatToParts(date);
+    const cycle = (date: Date) => {
+      const parts = Object.fromEntries(localParts(date).map(p => [p.type, p.value]));
+      const day = new Date(Date.UTC(Number(parts.year), Number(parts.month)-1, Number(parts.day)));
+      if (Number(parts.hour) < 8) day.setUTCDate(day.getUTCDate()-1);
+      while (day.getUTCDay() === 0 || day.getUTCDay() === 6) day.setUTCDate(day.getUTCDate()-1);
+      return day.toISOString().slice(0,10);
+    };
+    async function refresh() {
+      try {
+        const response = await fetch("/api/auth/login", {credentials:"include",cache:"no-store"});
+        if (!response.ok) return;
+        const {user} = await response.json();
+        if (!user?.id || !user?.name) return;
+        const now = new Date();
+        const current = cycle(now);
+        const since = new Date(now.getTime()-4*86400000).toISOString();
+        const roomNumber = Number(roomId);
+        const siteNumber = Number(baustelleId);
+        const results = await Promise.all([
+          supabase.from("room_material").select("created_at").eq("room_id",roomNumber).eq("entered_by_worker_id",String(user.id)).gte("created_at",since),
+          supabase.from("produktivnost").select("created_at").eq("room_id",roomNumber).eq("baustelle_id",siteNumber).eq("radnik",String(user.name)).gte("created_at",since),
+          supabase.from("room_photos").select("created_at").eq("room_id",roomId).eq("baustelle_id",baustelleId).eq("worker_name",String(user.name)).gte("created_at",since),
+          supabase.from("baustelle_hours").select("created_at").eq("room_id",roomNumber).eq("baustelle_id",siteNumber).eq("radnik",String(user.name)).gte("created_at",since)
+        ]);
+        if (active) setDone(results.map(result => !result.error && (result.data || []).some(row => cycle(new Date(row.created_at)) === current)));
+      } catch { if (active) setDone([false,false,false,false]); }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("focus",refresh);
+    return () => {active=false; window.clearInterval(timer);window.removeEventListener("focus",refresh);};
+  }, [roomId, baustelleId]);
+
+
   useEffect(() => {
     const savedLang = localStorage.getItem("lang") || "ba";
 
@@ -522,10 +564,17 @@ export default function RoomDetailPage() {
 
 
       <section style={styles.grid}>
-        <Link href={`/baustellen/${baustelleId}/prostorije/${roomId}/material`} style={styles.greenButton}>{t.material}</Link>
-        <Link href={`/baustellen/${baustelleId}/prostorije/${roomId}/produktivnost`} style={styles.greenButton}>{t.productivity}</Link>
-        <Link href={`/baustellen/${baustelleId}/prostorije/${roomId}/fotografije`} style={styles.greenButton}>{t.photos}</Link>
-        <Link href={`/baustellen/${baustelleId}/sati?roomId=${roomId}`} style={styles.greenButton}>{t.workHours}</Link>
+        {[
+          {label:t.material, href:`/baustellen/${baustelleId}/prostorije/${roomId}/material`},
+          {label:t.productivity, href:`/baustellen/${baustelleId}/prostorije/${roomId}/produktivnost`},
+          {label:t.photos, href:`/baustellen/${baustelleId}/prostorije/${roomId}/fotografije`},
+          {label:t.workHours, href:`/baustellen/${baustelleId}/sati?roomId=${roomId}`}
+        ].map((item,index) => (
+          <Link key={item.href} href={item.href} style={{...styles.greenButton,position:"relative",minHeight:70,display:"flex",alignItems:"center",justifyContent:"center",paddingBottom:done[index]?34:18,background:done[index]?"#b45309":"#16a34a"}}>
+            {item.label}
+            {done[index] && <span style={{position:"absolute",right:9,bottom:5,display:"flex",alignItems:"center",gap:5,fontSize:13,fontWeight:700}}><span aria-hidden="true" style={{fontSize:21,lineHeight:1}}>✓</span>{doneLabel}</span>}
+          </Link>
+        ))}
       </section>
 
       <section style={styles.notesBox}>
