@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Solstone PDF-Vorschau</title>
+<style>
+html,body{margin:0;min-height:100%;background:#25282b;color:#e5e7eb;font:13px system-ui,sans-serif}
+#pages{padding:4px;display:flex;flex-direction:column;gap:6px;align-items:center}
+.page{position:relative;background:white;width:100%;max-width:1600px;box-shadow:0 1px 5px #0005}
+.page canvas{display:block;width:100%;height:auto}
+#status{padding:14px;text-align:center}
+</style>
+</head>
+<body>
+<div id="status" role="status">PDF wird geladen …</div>
+<main id="pages" aria-label="PDF-Seiten"></main>
+<script type="module">
+const base="/pdfjs-6.5.438/";
+const pages=document.getElementById("pages");
+const status=document.getElementById("status");
+let currentUrl="",generation=0,task=null,observer=null;
+const lib=import(base+"build/pdf.mjs").then(pdf=>{
+ pdf.GlobalWorkerOptions.workerSrc=base+"build/pdf.worker.mjs";
+ pdf.GlobalWorkerOptions.rendererSrc=base+"build/pdf.renderer.mjs";
+ return pdf;
+});
+async function openPdf(url){
+ if(url===currentUrl)return;
+ currentUrl=url;
+ const run=++generation;
+ observer?.disconnect();
+ if(task){const previous=task;task=null;void previous.destroy().catch(()=>{});}
+ pages.replaceChildren();
+ status.hidden=false;status.textContent="PDF wird geladen …";
+ try{
+  const pdf=await lib;
+  if(run!==generation)return;
+  // Only render the existing PDF. No text extraction, editing or permission changes.
+  task=pdf.getDocument({url,withCredentials:false,isEvalSupported:false,cMapUrl:base+"cmaps/",cMapPacked:true,standardFontDataUrl:base+"standard_fonts/",wasmUrl:base+"wasm/",iccUrl:base+"iccs/"});
+  const doc=await task.promise;
+  if(run!==generation)return;
+  const queued=new Set();
+  let rendering=false;
+  async function drain(){
+   if(rendering)return;
+   rendering=true;
+   try{
+    while(queued.size&&run===generation){
+     const el=queued.values().next().value;queued.delete(el);
+     if(el.dataset.rendered==="yes")continue;
+     try{
+      const page=await doc.getPage(Number(el.dataset.page));
+      if(run!==generation)return;
+      const natural=page.getViewport({scale:1});
+      const scale=Math.min(2.5,1600/natural.width,Math.sqrt(3000000/(natural.width*natural.height)));
+      const viewport=page.getViewport({scale});
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      canvas.setAttribute("role","img");canvas.setAttribute("aria-label","Seite "+el.dataset.page);
+      await page.render({canvas,viewport}).promise;
+      if(run!==generation)return;
+      el.replaceChildren(canvas);el.dataset.rendered="yes";
+      observer?.unobserve(el);
+      page.cleanup();
+     }catch(e){if(run!==generation)return;el.textContent="Seite konnte nicht angezeigt werden.";el.style.color="#991b1b";el.dataset.rendered="yes";}
+    }
+   }finally{rendering=false;}
+  }
+  observer=new IntersectionObserver(entries=>{
+   for(const e of entries)if(e.isIntersecting&&e.target.dataset.rendered!=="yes")queued.add(e.target);
+   void drain();
+  },{root:null,rootMargin:"350px"});
+  for(let n=1;n<=doc.numPages;n++){
+   const page=await doc.getPage(n);if(run!==generation)return;
+   const v=page.getViewport({scale:1});
+   const el=document.createElement("div");el.className="page";el.dataset.page=String(n);
+   el.style.aspectRatio=v.width+"/"+v.height;pages.append(el);observer.observe(el);
+  }
+  status.hidden=true;
+ }catch(e){if(run!==generation)return;status.hidden=false;status.textContent="PDF-Vorschau nicht verfügbar. Bitte verwenden Sie „PDF öffnen“.";}
+}
+window.addEventListener("message",e=>{
+ if(e.origin!==location.origin||e.source!==window.parent||e.data?.type!=="solstone-invoice-pdf")return;
+ try{const u=new URL(e.data.url,location.href);if(u.protocol!=="https:"&&!(u.protocol==="http:"&&u.origin===location.origin))return;void openPdf(u.href);}catch{}
+});
+</script>
+</body>
+</html>
