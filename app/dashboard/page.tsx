@@ -620,6 +620,12 @@ export default function DashboardPage() {
           {(isAdmin || materialOrders.length > 0) && <small>{materialOrders.length} {isAdmin ? "NEW" : ""}</small>}
         </Link>
 
+        {isAdmin && (
+          <Link href="/rechnungspruefung" style={{...buttonStyle, background:"#0f766e"}}>
+            🧾 Rechnungsprüfung
+          </Link>
+        )}
+
         <button type="button" onClick={logout} style={isAdmin ? logoutButtonStyle : {...logoutButtonStyle,padding:7,fontSize:12,order:3}}>
           🚪 {t.logout}
         </button>
