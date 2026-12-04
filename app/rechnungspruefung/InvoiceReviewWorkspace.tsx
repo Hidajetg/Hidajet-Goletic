@@ -5,7 +5,7 @@ import {useEffect,useState,useRef, type ReactNode} from "react";
 import {supabase} from "../lib/supabase";
 import JSZip from "jszip";
 
-type Site={id:number;naziv:string;lokacija:string|null};
+type Site={id:number;naziv:string;lokacija:string|null;review_date:string;date_source:"archive"|"last_work"};
 type Entry=Record<string,unknown>;
 type Report={site:{id:number;name:string;location?:string;description?:string};rooms:Entry[];productivity:Entry[];hours:Entry[];room_material:Entry[];site_material:Entry[];regie:Entry[];notes:Entry[]};
 type Item={position?:string;description?:string;status?:string;offered?:string|number;actual?:string|number;unit?:string;difference?:string;reason?:string;evidence?:string[]};
@@ -74,10 +74,10 @@ export default function InvoiceReviewWorkspace(){
   const [confirmApproval,setConfirmApproval]=useState(false);
   const [showPrompt,setShowPrompt]=useState(false);
   const review=detail?.review;
-  useEffect(()=>{let active=true;request().then(d=>{if(active)setSites(d.sites??[]);}).catch(e=>{if(active)setError(e.message);});setProject(localStorage.getItem("solstone_invoice_chatgpt_project")||"");return()=>{active=false;};},[]);
+  useEffect(()=>{let active=true;const refresh=()=>request().then(d=>{if(active)setSites(d.sites??[]);}).catch(e=>{if(active)setError(e.message);});void refresh();window.addEventListener("focus",refresh);const timer=window.setInterval(refresh,30000);setProject(localStorage.getItem("solstone_invoice_chatgpt_project")||"");return()=>{active=false;window.removeEventListener("focus",refresh);window.clearInterval(timer);};},[]);
   useEffect(()=>{if(!site||review?.status!=="pending")return;let active=true;const poll=()=>request(undefined,site).then(d=>{if(active)setDetail(d);}).catch(()=>{});const id=window.setInterval(poll,5000);return()=>{active=false;window.clearInterval(id);};},[site,review?.status]);
   async function choose(value:string){setSite(value);setDetail(null);setError("");setMessage("");setConfirmApproval(false);setShowPrompt(false);if(!value)return;setBusy(true);try{setDetail(await request({action:"open",site:value}));}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
-  async function action(name:string,extra:Record<string,unknown>={}){if(!review||busy)return;setBusy(true);setError("");setMessage("");try{const d=await request({action:name,site,id:review.id,...extra});setDetail(d);if(name==="start")setMessage("Prüfauftrag gespeichert. ChatGPT mit der vorbereiteten Anweisung starten.");if(name==="approve")setMessage("Rechnung freigegeben. Die Kalkulation folgt als nächster Schritt.");setConfirmApproval(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+  async function action(name:string,extra:Record<string,unknown>={}){if(!review||busy)return;setBusy(true);setError("");setMessage("");try{const d=await request({action:name,site,id:review.id,...extra});setDetail(d);if(name==="start")setMessage("Prüfauftrag gespeichert. ChatGPT mit der vorbereiteten Anweisung starten.");if(name==="approve"){setSites(previous=>previous.filter(s=>String(s.id)!==site));setMessage("Rechnung freigegeben. Die Kalkulation folgt als nächster Schritt.");}setConfirmApproval(false);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   async function upload(kind:"offer"|"invoice",file:File){
     if(!review||busy||review.status!=="draft")return;
     if(!file.name.toLowerCase().endsWith(".pdf")||file.size>20971520||file.size===0||!(await file.slice(0,1024).text()).includes("%PDF-")){setError("Bitte ein gültiges PDF bis 20 MB auswählen.");return;}
@@ -94,7 +94,7 @@ export default function InvoiceReviewWorkspace(){
   const draft=review?.status==="draft";
   return <main className="ir-workspace">
     <header className="ir-nav"><Link href="/dashboard">← Dashboard</Link><span className="ir-separator">/</span><span>Rechnungsprüfung</span><span className="ir-navend">SOLSTONE · ADMIN</span></header>
-    <div className="ir-toolbar"><div className="ir-select"><label htmlFor="ir-site">Baustelle aus dem Archiv</label><select id="ir-site" value={site} disabled={busy} onChange={e=>void choose(e.target.value)}><option value="">Baustelle auswählen …</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}{s.lokacija?" – "+s.lokacija:""}</option>)}</select></div>
+    <div className="ir-toolbar"><div className="ir-select"><label htmlFor="ir-site">Baustelle aus dem Archiv</label><select id="ir-site" value={sites.some(s=>String(s.id)===site)?site:""} disabled={busy} onChange={e=>void choose(e.target.value)}><option value="">Baustelle auswählen …</option>{sites.map(s=><option key={s.id} value={s.id}>{s.review_date.split("-").reverse().join(".")} · {s.naziv}{s.lokacija?" – "+s.lokacija:""}{s.date_source==="last_work"?" (letzter Arbeitstag)":""}</option>)}</select></div>
       {review&&<span className={"ir-status "+review.status}>{statusText[review.status]}</span>}
       {detail&&<div className="ir-actions"><button disabled={busy} onClick={()=>void downloadPackage()}>↓ Unterlagen</button><button disabled={busy} onClick={()=>request(undefined,site).then(setDetail).catch(e=>setError(e.message))}>↻ Aktualisieren</button><button className="ir-primary" disabled={busy||!draft||!review?.offer_name} onClick={()=>void action("start")}>▶ Prüfung starten</button></div>}
     </div>
