@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { infoMessageText } from "../lib/admin-hours-alert-text";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../lib/supabase";
@@ -380,28 +381,13 @@ export default function DashboardPage() {
   }
 
   async function loadMessages(currentWorkerId: string) {
-    let query = supabase
-      .from("info_messages")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (currentWorkerId) {
-      query = query.or(
-        `visible_to_all.eq.true,target_worker_id.eq.${currentWorkerId}`
-      );
-    } else {
-      query = query.eq("visible_to_all", true);
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
-      console.error("Greška kod učitavanja info poruka:", error);
-      setMessages([]);
-      return;
-    }
-
-    setMessages(data || []);
+    if(!currentWorkerId)return;
+    try{
+      const response=await fetch("/api/info-messages?full=1",{credentials:"include",cache:"no-store"});
+      if(!response.ok)throw new Error(String(response.status));
+      const data=await response.json();
+      setMessages(data.messages??[]);
+    }catch{setMessages([]);}
   }
 
   async function loadTodayPlans(name: string, adminStatus: boolean) {
@@ -651,7 +637,7 @@ export default function DashboardPage() {
                 <span>{formatDateTime(message.created_at)}</span>
               </div>
 
-              <p style={messageTextStyle}>{message.message}</p>
+              <p style={messageTextStyle}>{infoMessageText(message,lang)}</p>
             </div>
           ))}
         </section>
