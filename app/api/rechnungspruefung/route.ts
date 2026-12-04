@@ -35,7 +35,7 @@ const instructions=[
  "Erfasse jede relevante Angebots- und Rechnungsposition, auch wenn sie in einem Dokument fehlt. Vergleiche Sollmenge, dokumentierte Istmenge, Rechnungsmenge, Einheitspreis und Beträge. Trenne Arbeitszeit und Aufmaß; Materialverbrauch ist nicht automatisch ein Aufmaß. Doppelzählungen zwischen Produktivität und Regie vermeiden. Prüfe Rechenoperationen, Zwischensummen, Steuer und Gesamtbeträge, sofern dokumentiert.",
  "Nutze ausschließlich belegte Mengen und Preise. Fehlende Dokumentation beweist keine Nichtausführung. Unklare, nicht vergleichbare oder unleserliche Angaben als review markieren; zusätzliche Arbeiten separat erfassen. Bei optional fehlender Rechnung keine Rechnungsprüfung behaupten.",
  "Für jedes Ergebnis originale Positionsnummer, PDF-Seite oder Berichtseintrags-ID angeben. Unleserliche Angaben und nicht überprüfbare Seiten im Ergebnis ausdrücklich nennen. Keine automatische Freigabe und keine Änderung von Quelldaten.",
- "Halte jede Begründung kurz (höchstens zwei Sätze), verwende kurze Belegverweise. Führe jede Position vollständig auf, aber vermeide Wiederholungen.",
+ "Führe jede relevante Position vollständig auf und begründe Abweichungen nachvollziehbar mit Belegen. Kürze das Ergebnis nicht aus Platzgründen.",
  "Schreibe auf Deutsch. Gib Mengen und Preise mit Einheiten an, keine erfundenen Daten. Status ok nur bei belegter Übereinstimmung; difference bei belegter Differenz; missing bei fehlender Dokumentation; extra bei zusätzlichen Leistungen; review bei Unsicherheit. Verwende 'nicht belegt' oder 'nicht vorhanden' bei fehlenden Werten. Ergebnis muss vollständig genug für eine menschliche Prüfung sein."
 ].join("\n");
 
@@ -56,7 +56,7 @@ async function analyzeReview(report:unknown,offerPath:string,invoicePath:string|
  const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),240000);
  let response:Response;
  try{
-   response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model,store:false,instructions,reasoning:{effort:"low"},max_output_tokens:16000,input:[{role:"user",content:inputs}],text:{format:{type:"json_schema",name:"invoice_review",strict:true,schema:reviewSchema}}}),signal:ctrl.signal});
+   response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model,store:false,instructions,input:[{role:"user",content:inputs}],text:{format:{type:"json_schema",name:"invoice_review",strict:true,schema:reviewSchema}}}),signal:ctrl.signal});
  }finally{clearTimeout(timeout);}
  if(!response.ok){console.error("Invoice AI request failed",response.status);throw Error("AI-Dienst meldet Fehler "+response.status+". Keine automatische Wiederholung.");}
  const payload=await response.json();
