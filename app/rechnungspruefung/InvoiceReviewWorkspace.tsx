@@ -41,11 +41,17 @@ function ReportPaper({report:r}:{report:Report}){
     {r.notes.length>0&&<><h3>Notizen</h3>{r.notes.map((n,i)=><p key={i}>{room(n.room_id)}: {str(n.text)}</p>)}</>}
   </Paper>;
 }
+function CleanPdfPreview({url,label}:{url:string;label:string}){
+ const frame=useRef<HTMLIFrameElement>(null);
+ function send(){frame.current?.contentWindow?.postMessage({type:"solstone-invoice-pdf",url},window.location.origin);}
+ useEffect(()=>{send();},[url]);
+ return <div className="ir-paper ir-pdf"><iframe ref={frame} title={label} src="/invoice-pdf-viewer.html" onLoad={send} referrerPolicy="no-referrer"/></div>;
+}
 function FilePaper({url,name,label,disabled,onFile}:{url:string|null;name:string|null;label:string;disabled:boolean;onFile:(f:File)=>void}){
   const input=useRef<HTMLInputElement>(null);
   return <><input type="file" accept="application/pdf,.pdf" ref={input} hidden onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)onFile(f);}}/>
     <div className="ir-paneltools">{url&&<a href={url} target="_blank" rel="noreferrer">PDF öffnen ↗</a>}<button disabled={disabled} onClick={()=>input.current?.click()}>{name?"PDF ersetzen":"+ PDF hinzufügen"}</button></div>
-    {url?<div className="ir-paper ir-pdf"><iframe title={label} src={url+"#toolbar=0&navpanes=0"} /></div>:<Paper><div className="ir-empty"><div className="ir-fileicon">▤</div><b>{name||label}</b><span>{name?"PDF-Vorschau nicht verfügbar":label==="Rechnung"?"Optional – kann später ergänzt werden":"Angebot als PDF hinzufügen"}</span><button disabled={disabled} onClick={()=>input.current?.click()}>PDF auswählen</button></div></Paper>}
+    {url?<CleanPdfPreview url={url} label={label}/>:<Paper><div className="ir-empty"><div className="ir-fileicon">▤</div><b>{name||label}</b><span>{name?"PDF-Vorschau nicht verfügbar":label==="Rechnung"?"Optional – kann später ergänzt werden":"Angebot als PDF hinzufügen"}</span><button disabled={disabled} onClick={()=>input.current?.click()}>PDF auswählen</button></div></Paper>}
     {name&&<div className="ir-filename" title={name}>{name}</div>}</>;
 }
 function quantity(value:unknown,unit?:string){
@@ -195,7 +201,7 @@ export default function InvoiceReviewWorkspace({initialSite="",finalReview=false
             <input ref={invoiceInput} type="file" accept="application/pdf,.pdf" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void upload("invoice",f);}}/>
             {review.status!=="approved"&&<button type="button" disabled={busy||processing||!["draft","completed"].includes(review.status)} onClick={()=>invoiceInput.current?.click()}>↑ Neue Rechnung hochladen</button>}
             {!!review.invoice_revisions?.some(r=>r.has_pdf)&&<select aria-label="Frühere Rechnungen" value="" onChange={e=>{if(e.target.value!=="")window.open(endpoint+"?site="+encodeURIComponent(site)+"&revision="+encodeURIComponent(e.target.value),"_blank","noopener,noreferrer");}}><option value="">Frühere Rechnungen</option>{review.invoice_revisions.filter(r=>r.has_pdf).map(r=><option key={r.index} value={r.index}>{r.invoice_name} · {new Date(r.replaced_at).toLocaleString("de-AT")}</option>)}</select>}
-          </div></div>{(detail.invoiceUrl||(!review.invoice_name&&detail.offerUrl))?<div className="ir-paper ir-pdf"><iframe title={review.invoice_name?"Rechnung":"Angebot"} src={(detail.invoiceUrl||detail.offerUrl)+"#view=FitH&toolbar=0&navpanes=0"}/></div>:<Paper><div className="ir-empty">PDF-Vorschau nicht verfügbar. Bitte Seite neu laden.</div></Paper>}</section>
+          </div></div>{(detail.invoiceUrl||(!review.invoice_name&&detail.offerUrl))?<CleanPdfPreview url={(detail.invoiceUrl||detail.offerUrl)!} label={review.invoice_name?"Rechnung":"Angebot"}/>:<Paper><div className="ir-empty">PDF-Vorschau nicht verfügbar. Bitte Seite neu laden.</div></Paper>}</section>
         </section>
         <NetComparison review={review} busy={comparing||processing} onCompare={startReview}/>
         {review.status==="completed"&&!comparing?<footer className="ir-approval"><label><input type="checkbox" checked={confirmApproval} onChange={e=>setConfirmApproval(e.target.checked)} disabled={busy||!detail.invoiceUrl}/> Ich habe die Rechnung visuell geprüft und bestätige die Korrektheit.</label><button type="button" className="ir-primary" disabled={busy||!confirmApproval||!detail.invoiceUrl} onClick={()=>void action("approve",{confirm:confirmApproval,expectedUpdatedAt:review.updated_at})}>✓ Rechnung endgültig freigeben</button></footer>:review.status==="approved"?<footer className="ir-approval"><b>✓ Rechnung freigegeben</b><span>Kalkulation – nächster Ausbauschritt</span></footer>:null}
