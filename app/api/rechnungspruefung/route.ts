@@ -189,7 +189,9 @@ export async function POST(request:NextRequest){
       return detail(site);
     }
     if(body.action==="approve"){
-      if(review.status!=="completed"||!review.invoice_path||body.confirm!==true)return json({error:"Ergebnis und Rechnung müssen vor der Freigabe vorliegen."},409);
+      if(review.status!=="completed"||!review.invoice_path||!review.result)return json({error:"Ergebnis und Rechnung müssen vor der Freigabe vorliegen."},409);
+      if(body.confirm!==true)return json({error:"Bitte bestätigen Sie die visuelle Rechnungsprüfung."},400);
+      if(typeof body.expectedUpdatedAt!=="string"||body.expectedUpdatedAt!==review.updated_at)return json({error:"Die Prüfung wurde geändert. Bitte Seite neu laden und erneut kontrollieren."},409);
       const now=new Date().toISOString();
       const {data,error}=await db.from(table).update({status:"approved",approved_at:now,approved_by:Number(admin.id),updated_at:now})
         .eq("id",review.id).eq("status","completed").eq("updated_at",review.updated_at).select("id").maybeSingle();
