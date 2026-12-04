@@ -41,7 +41,7 @@ export async function GET(request:NextRequest){
   try{
     const site=request.nextUrl.searchParams.get("site");
     if(site!==null)return validSite(site)?await detail(Number(site)):json({error:"Ungültige Baustelle."},400);
-    const {data,error}=await db.from("baustellen").select("id,naziv,lokacija").eq("status","Archiv").order("naziv");
+    const {data,error}=await db.rpc("invoice_review_open_sites");
     if(error)throw error;
     return json({sites:data??[]});
   }catch(e){console.error("Invoice review GET failed",e instanceof Error?e.message:"database");return json({error:"Daten konnten nicht geladen werden."},503);}
