@@ -541,6 +541,37 @@ export default function DashboardPage() {
           🏗️ {t.baustelle}
         </Link>
 
+        <Link
+          href="/kalendar"
+          style={isAdmin ? (todayPlans.length > 0 ? alertButtonStyle : buttonStyle) : {...(todayPlans.length > 0 ? alertButtonStyle : buttonStyle),gridColumn:"1 / -1",padding:18,fontSize:19,order:1}}
+        >
+          📅 {t.calendar}
+        </Link>
+
+        {isAdmin && (
+          <Link href="/rechnungspruefung" style={{...buttonStyle, background:"#0f766e"}}>
+            🧾 Rechnungsprüfung
+          </Link>
+        )}
+
+        <Link href="/pregled-sati" style={isAdmin ? buttonStyle : {...buttonStyle,order:2}}>
+          ⏰ {t.hours}
+        </Link>
+
+        <Link
+          href="/auta"
+          style={isAdmin ? (carWarnings.length > 0 ? alertButtonStyle : buttonStyle) : {...buttonStyle,order:2}}
+        >
+          🚗 {t.cars}
+
+          {isAdmin && carWarnings.length > 0 && (
+            <>
+              <br />
+              <small>{carWarnings.length} REG. WARNUNG</small>
+            </>
+          )}
+        </Link>
+
         {isAdmin && (
           <Link href="/projekte/radnik" style={workerProjectButtonStyle}>
             👷 {t.workerProjects}
@@ -558,31 +589,6 @@ export default function DashboardPage() {
             👥 {t.employees}
           </Link>
         )}
-
-        <Link href="/pregled-sati" style={isAdmin ? buttonStyle : {...buttonStyle,order:2}}>
-          ⏰ {t.hours}
-        </Link>
-
-        <Link
-          href="/kalendar"
-          style={isAdmin ? (todayPlans.length > 0 ? alertButtonStyle : buttonStyle) : {...(todayPlans.length > 0 ? alertButtonStyle : buttonStyle),gridColumn:"1 / -1",padding:18,fontSize:19,order:1}}
-        >
-          📅 {t.calendar}
-        </Link>
-
-        <Link
-          href="/auta"
-          style={isAdmin ? (carWarnings.length > 0 ? alertButtonStyle : buttonStyle) : {...buttonStyle,order:2}}
-        >
-          🚗 {t.cars}
-
-          {isAdmin && carWarnings.length > 0 && (
-            <>
-              <br />
-              <small>{carWarnings.length} REG. WARNUNG</small>
-            </>
-          )}
-        </Link>
 
         {(isAdmin || messages.length > 0) && <Link
           href="/info"
@@ -619,12 +625,6 @@ export default function DashboardPage() {
           <br />
           {(isAdmin || materialOrders.length > 0) && <small>{materialOrders.length} {isAdmin ? "NEW" : ""}</small>}
         </Link>
-
-        {isAdmin && (
-          <Link href="/rechnungspruefung" style={{...buttonStyle, background:"#0f766e"}}>
-            🧾 Rechnungsprüfung
-          </Link>
-        )}
 
         <button type="button" onClick={logout} style={isAdmin ? logoutButtonStyle : {...logoutButtonStyle,padding:7,fontSize:12,order:3}}>
           🚪 {t.logout}
