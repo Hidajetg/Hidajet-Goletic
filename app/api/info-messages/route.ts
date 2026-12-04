@@ -7,13 +7,14 @@ export const dynamic="force-dynamic";
 export const runtime="nodejs";
 const headers={"Cache-Control":"private, no-store"};
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers});
-export async function GET(){
+export async function GET(request:NextRequest){
   const user=await getVerifiedAppUser();
   if(!user)return json({error:"Unauthorized"},401);
-  const {data,error}=await supabaseAdmin.from("info_messages")
-    .select("id,message,sender_id,sender_name,created_at")
+  const query=supabaseAdmin.from("info_messages")
+    .select("id,message,sender_id,sender_name,created_at,visible_to_all,target_worker_id")
     .or(`visible_to_all.eq.true,target_worker_id.eq.${user.id}`)
-    .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100);
+    .order("created_at",{ascending:false}).order("id",{ascending:false});
+  const {data,error}=await (request.nextUrl.searchParams.get("full")==="1"?query:query.limit(100));
   if(error)return json({error:"Info unavailable"},503);
   const messages = (data ?? []).map(row=>({...row,alert:null as null | {kind:string;worker_name:string;work_date:string;hours:number|null}}));
   if(user.isAdmin){
@@ -21,7 +22,7 @@ export async function GET(){
       .select("id,worker_name,work_date,kind,hours,created_at").eq("admin_id",user.id)
       .gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(100);
     if(!alertError) for(const row of alerts??[]) messages.push({
-      id:-Number(row.id),message:"",sender_id:null,sender_name:"Solstone",created_at:row.created_at,
+      id:-Number(row.id),message:"",sender_id:null,sender_name:"Solstone",created_at:row.created_at,visible_to_all:false,target_worker_id:Number(user.id),
       alert:{kind:row.kind,worker_name:row.worker_name,work_date:row.work_date,hours:row.hours}
     });
   }
