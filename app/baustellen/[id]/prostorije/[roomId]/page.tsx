@@ -520,17 +520,6 @@ export default function RoomDetailPage() {
         {room.naziv || t.room}
       </h1>
 
-      <section style={styles.infoBox}>
-        <p>
-          <strong>{t.site}:</strong>{" "}
-          {baustelle?.naziv || ""}
-        </p>
-
-        <p>
-          <strong>{t.room}:</strong>{" "}
-          {room.naziv || ""}
-        </p>
-      </section>
 
       <section style={styles.grid}>
         <Link href={`/baustellen/${baustelleId}/prostorije/${roomId}/material`} style={styles.greenButton}>{t.material}</Link>
@@ -765,7 +754,7 @@ const styles: any = {
     background: "#000",
     minHeight: "100vh",
     color: "white",
-    padding: "30px",
+    padding: "clamp(12px, 2vw, 22px)",
   },
 
   backLink: {
@@ -775,35 +764,35 @@ const styles: any = {
   },
 
   title: {
-    fontSize: "56px",
+    fontSize: "clamp(24px, 4vw, 36px)",
     fontWeight: "bold",
-    marginTop: "35px",
-    marginBottom: "35px",
+    marginTop: "12px",
+    marginBottom: "14px",
   },
 
   infoBox: {
     background: "#111",
     padding: "22px",
     borderRadius: "18px",
-    marginBottom: "30px",
+    marginBottom: "12px",
     lineHeight: "1.6",
   },
 
   grid: {
     display: "grid",
     gridTemplateColumns:
-      "repeat(auto-fit, minmax(280px, 1fr))",
-    gap: "20px",
-    marginBottom: "30px",
+      "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
+    gap: "10px",
+    marginBottom: "12px",
   },
 
   blueButton: {
     background: "#2563eb",
     color: "white",
     textDecoration: "none",
-    padding: "28px",
+    padding: "18px 8px",
     borderRadius: "14px",
-    fontSize: "20px",
+    fontSize: "16px",
     fontWeight: "bold",
     textAlign: "center",
   },
@@ -812,9 +801,9 @@ const styles: any = {
     background: "#16a34a",
     color: "white",
     textDecoration: "none",
-    padding: "28px",
+    padding: "18px 8px",
     borderRadius: "14px",
-    fontSize: "20px",
+    fontSize: "16px",
     fontWeight: "bold",
     textAlign: "center",
   },
@@ -823,21 +812,21 @@ const styles: any = {
     background: "#111",
     border: "1px solid #222",
     borderRadius: "18px",
-    padding: "24px",
+    padding: "12px",
     marginTop: "10px",
   },
 
   notesTitle: {
-    fontSize: "26px",
+    fontSize: "18px",
     marginTop: 0,
-    marginBottom: "20px",
+    marginBottom: "10px",
   },
 
   textarea: {
     width: "100%",
     boxSizing: "border-box",
-    minHeight: "120px",
-    padding: "16px",
+    minHeight: "68px",
+    padding: "10px",
     borderRadius: "12px",
     border: "1px solid #333",
     background: "#1f1f1f",
@@ -872,7 +861,7 @@ const styles: any = {
     color: "white",
     border: "1px solid #4b5563",
     borderRadius: "10px",
-    padding: "12px 16px",
+    padding: "8px 10px",
     fontWeight: "bold",
     cursor: "pointer",
   },
@@ -928,7 +917,7 @@ const styles: any = {
     color: "white",
     border: "none",
     borderRadius: "12px",
-    padding: "15px 22px",
+    padding: "9px 12px",
     fontSize: "16px",
     fontWeight: "bold",
   },
@@ -936,8 +925,8 @@ const styles: any = {
   notesDivider: {
     height: "1px",
     background: "#2d2d2d",
-    marginTop: "25px",
-    marginBottom: "20px",
+    marginTop: "12px",
+    marginBottom: "10px",
   },
 
   emptyNotes: {
