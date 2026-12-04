@@ -23,11 +23,7 @@ export default function TeamChatWidget() {
     return () => window.removeEventListener("solstone-chat-unread", onUnread);
   }, []);
 
-  const hidden = !pathname ||
-    pathname === "/" ||
-    pathname === "/login" ||
-    pathname === "/login-secure" ||
-    pathname.startsWith("/team-chat");
+  const hidden = pathname !== "/dashboard";
 
   if (hidden) return null;
 
