@@ -10,7 +10,7 @@ export default function FuelPage(){
  const [lang,setLang]=useState<AppLanguage>("de"),[cars,setCars]=useState<Car[]>([]),[admin,setAdmin]=useState(false),[config,setConfig]=useState(false),[selected,setSelected]=useState<Car|null>(null),[fuel,setFuel]=useState<FuelType|"">(""),[types,setTypes]=useState<FuelType[]>([]),[quantity,setQuantity]=useState(""),[amount,setAmount]=useState(""),[status,setStatus]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
  const key=useRef(""),lock=useRef(false);
  const t=fuelLabels[lang];
- async function load(){try{const r=await fetch("/api/vehicle-fuel",{cache:"no-store"});if(!r.ok){setStatus(r.status===401?"login":"loadError");return;}const j=await r.json();setCars(j.cars);setAdmin(j.isAdmin);}catch{setStatus("loadError");}finally{setLoading(false);}}
+ async function load(){try{const r=await fetch("/api/vehicle-fuel",{cache:"no-store"});if(!r.ok){setStatus(r.status===401?"login":"loadError");return;}const j=await r.json();setCars(j.cars);setAdmin(j.isAdmin);if(j.isAdmin&&new URLSearchParams(window.location.search).get("config")==="1")setConfig(true);}catch{setStatus("loadError");}finally{setLoading(false);}}
  useEffect(()=>{setLang(readAppLanguage());void load();},[]);
  function choose(c:Car){setSelected(c);setFuel(c.fuels.length===1?c.fuels[0]:"");setTypes([...c.fuels]);setQuantity("");setAmount("");setStatus("");key.current="";}
  async function submit(){if(!selected||lock.current)return;
