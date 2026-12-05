@@ -715,7 +715,7 @@ export default function AutaPage() {
         <>
           <section style={boxStyle}>
             <h2>👨‍💼 {t.fleet}</h2>
-            <Link href="/auta/gorivo" style={{display:"inline-block",color:"#60a5fa",marginBottom:12}}>{ft.admin}</Link>
+            <Link href="/auta/gorivo?config=1" style={{display:"inline-block",color:"#60a5fa",marginBottom:12}}>{ft.admin}</Link>
 
             <div style={adminFormStyle}>
               <input value={carName} onChange={(e) => setCarName(e.target.value)} placeholder={t.name} style={inputStyle} />
