@@ -16,4 +16,10 @@ revoke all on public.vehicle_site_distances,public.vehicle_month_allocations fro
 grant select,insert,update,delete on public.vehicle_site_distances,public.vehicle_month_allocations to service_role;
 -- Site creation now uses verified administrator server endpoint.
 revoke insert on public.baustellen from public,anon,authenticated;
+-- Keep assignment history private, while preserving all existing rows.
+alter table public.car_assignments enable row level security;
+revoke all on public.car_assignments from public,anon,authenticated;
+grant select,insert,update,delete on public.car_assignments to service_role;
+create unique index if not exists car_assignments_active_car_unique on public.car_assignments(car_id) where is_active;
+create unique index if not exists car_assignments_active_worker_unique on public.car_assignments(lower(trim(worker_name))) where is_active;
 commit;
