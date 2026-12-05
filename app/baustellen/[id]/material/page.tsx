@@ -18,19 +18,17 @@ const DEFAULT_GROUP_ORDER = [
   "Dodaci",
 ];
 
-const UNIT_OPTIONS = [
-  "kom",
-  "m",
-  "m²",
-  "m³",
-  "kg",
-  "l",
-  "vreća",
-  "rola",
-  "paket",
-  "karton",
-  "set",
-];
+const UNIT_OPTIONS = ["Stk.", "m", "m²", "m³", "kg", "l", "Sack", "Rolle", "Paket", "Karton", "Set"];
+const UNIT_ALIASES: Record<string, string> = { kom: "Stk.", stk: "Stk.", "stk.": "Stk.", "vreća": "Sack", vreca: "Sack", sack: "Sack", rola: "Rolle", rolle: "Rolle", paket: "Paket", karton: "Karton", set: "Set", m2: "m²", m3: "m³" };
+const UNIT_LABELS: Record<AppLanguage, Record<string, string>> = {
+  de: {},
+  ba: { "Stk.": "kom", Sack: "vreća", Rolle: "rola", Paket: "paket", Karton: "karton", Set: "set" },
+  cz: { "Stk.": "ks", Sack: "pytel", Rolle: "role", Paket: "balení", Karton: "karton", Set: "sada" },
+  uz: { "Stk.": "dona", Sack: "qop", Rolle: "rulon", Paket: "paket", Karton: "karton", Set: "to‘plam" },
+  en: { "Stk.": "pcs", Sack: "bag", Rolle: "roll", Paket: "pack", Karton: "carton", Set: "set" },
+};
+function germanUnit(value: string) { return UNIT_ALIASES[value.trim().toLowerCase()] ?? value.trim(); }
+function unitLabel(value: string, lang: AppLanguage) { const unit = germanUnit(value); return UNIT_LABELS[lang]?.[unit] ?? unit; }
 
 
 const GROUP_TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
@@ -170,11 +168,11 @@ export default function BaustelleMaterialPage() {
   const [keramikaKolicina, setKeramikaKolicina] = useState("");
 
   const [dodatakNaziv, setDodatakNaziv] = useState("");
-  const [dodatakJedinica, setDodatakJedinica] = useState("kom");
+  const [dodatakJedinica, setDodatakJedinica] = useState("Stk.");
   const [dodatakKolicina, setDodatakKolicina] = useState("");
 
   const [slobodniNaziv, setSlobodniNaziv] = useState("");
-  const [slobodnaJedinica, setSlobodnaJedinica] = useState("kom");
+  const [slobodnaJedinica, setSlobodnaJedinica] = useState("Stk.");
   const [slobodnaKolicina, setSlobodnaKolicina] = useState("");
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -366,7 +364,7 @@ export default function BaustelleMaterialPage() {
         kolicina: toNumber(keramikaKolicina),
         custom_naziv: naziv,
           ...actorFields(),
-        custom_jedinica: "paket",
+        custom_jedinica: "Paket",
           ...actorFields(),
       },
     ]);
@@ -402,7 +400,7 @@ export default function BaustelleMaterialPage() {
         kolicina: toNumber(dodatakKolicina),
         custom_naziv: dodatakNaziv.trim(),
           ...actorFields(),
-        custom_jedinica: dodatakJedinica,
+        custom_jedinica: germanUnit(dodatakJedinica),
           ...actorFields(),
       },
     ]);
@@ -413,7 +411,7 @@ export default function BaustelleMaterialPage() {
     }
 
     setDodatakNaziv("");
-    setDodatakJedinica("kom");
+    setDodatakJedinica("Stk.");
     setDodatakKolicina("");
 
     await loadData();
@@ -439,7 +437,7 @@ export default function BaustelleMaterialPage() {
         kolicina: toNumber(slobodnaKolicina),
         custom_naziv: slobodniNaziv.trim(),
           ...actorFields(),
-        custom_jedinica: slobodnaJedinica,
+        custom_jedinica: germanUnit(slobodnaJedinica),
           ...actorFields(),
       },
     ]);
@@ -450,7 +448,7 @@ export default function BaustelleMaterialPage() {
     }
 
     setSlobodniNaziv("");
-    setSlobodnaJedinica("kom");
+    setSlobodnaJedinica("Stk.");
     setSlobodnaKolicina("");
 
     await loadData();
@@ -532,12 +530,12 @@ export default function BaustelleMaterialPage() {
     const customJedinica = cleanText(unos?.custom_jedinica);
 
     if (customJedinica) {
-      return customJedinica;
+      return unitLabel(customJedinica, lang);
     }
 
     const material = getMaterial(unos?.material_id);
 
-    return getMaterialUnit(material);
+    return unitLabel(getMaterialUnit(material), lang);
   }
 
   function openGroup(group: any) {
@@ -588,7 +586,7 @@ export default function BaustelleMaterialPage() {
           >
             {UNIT_OPTIONS.map((u) => (
               <option key={u} value={u}>
-                {u}
+                {unitLabel(u, lang)}
               </option>
             ))}
           </select>
@@ -702,7 +700,7 @@ export default function BaustelleMaterialPage() {
               >
                 {UNIT_OPTIONS.map((u) => (
                   <option key={u} value={u}>
-                    {u}
+                    {unitLabel(u, lang)}
                   </option>
                 ))}
               </select>
@@ -739,7 +737,7 @@ export default function BaustelleMaterialPage() {
                     <div key={m.id} style={styles.materialRow}>
                       <div style={styles.materialTextBox}>
                         <strong>{m.naziv}</strong>
-                        <div style={styles.smallText}>{getMaterialUnit(m)}</div>
+                        <div style={styles.smallText}>{unitLabel(getMaterialUnit(m), lang)}</div>
                       </div>
 
                       <div style={styles.addArea}>
