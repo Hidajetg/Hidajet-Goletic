@@ -2,9 +2,9 @@
 import { capturePickedFile } from "../lib/capture-picked-files";
 
 import Link from "next/link";
-import {fuelLabels} from "../lib/vehicle-fuel-labels";
+import {fuelLabels,FUEL_TYPES,type FuelType} from "../lib/vehicle-fuel-labels";
 import {readAppLanguage,normalizeAppLanguage} from "../lib/language";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { supabase } from "../lib/supabase";
 
 const ADMINI = ["Hido", "Steffi", "Admin"];
@@ -258,6 +258,13 @@ export default function AutaPage() {
   const [plate, setPlate] = useState("");
   const [registrationUntil, setRegistrationUntil] = useState("");
   const [editingCar, setEditingCar] = useState<any>(null);
+  const [fuelConfig,setFuelConfig]=useState<Record<string,FuelType[]>>({});
+  const [selectedFuels,setSelectedFuels]=useState<FuelType[]>([]);
+  const [fuelReady,setFuelReady]=useState(false);
+  const [verifiedFuelAdmin,setVerifiedFuelAdmin]=useState(false);
+  const [savingCar,setSavingCar]=useState(false);
+  const saveLock=useRef(false);
+  const fleetForm=useRef<HTMLDivElement>(null);
 
   const [damageCarId, setDamageCarId] = useState("");
   const [damageText, setDamageText] = useState("");
@@ -266,6 +273,13 @@ export default function AutaPage() {
 
   const t = translations[lang] || translations.de;
   const ft = fuelLabels[normalizeAppLanguage(lang)];
+  const fuelEditText={
+    de:{choose:"Bitte mindestens eine Antriebsart wählen.",partial:"Fahrzeugdaten gespeichert, Antrieb noch nicht gespeichert. Bitte erneut speichern.",multi:"Mehrfachauswahl möglich."},
+    ba:{choose:"Odaberi najmanje jednu vrstu pogona.",partial:"Podaci auta su spremljeni, ali pogon nije. Pokušaj ponovo spremiti.",multi:"Možeš odabrati više vrsta goriva."},
+    cz:{choose:"Vyberte alespoň jeden druh pohonu.",partial:"Údaje vozidla byly uloženy, pohon nikoli. Uložte znovu.",multi:"Lze vybrat více druhů paliva."},
+    uz:{choose:"Kamida bitta yoqilg‘i turini tanlang.",partial:"Mashina ma’lumotlari saqlandi, yoqilg‘i turi saqlanmadi. Qayta saqlang.",multi:"Bir nechta yoqilg‘i turini tanlash mumkin."},
+    en:{choose:"Select at least one powertrain type.",partial:"Vehicle details saved, but powertrain was not. Save again.",multi:"Multiple fuel types can be selected."}
+  }[normalizeAppLanguage(lang)];
 
   useEffect(() => {
     const name = localStorage.getItem("worker_name") || "";
@@ -304,7 +318,19 @@ export default function AutaPage() {
     return diff <= 30 * 24 * 60 * 60 * 1000;
   }
 
+  async function loadFuelConfig() {
+    try {
+      const res=await fetch("/api/vehicle-fuel",{cache:"no-store"});
+      if(!res.ok){setFuelReady(false);setVerifiedFuelAdmin(false);return;}
+      const data=await res.json();
+      const map:Record<string,FuelType[]>={};
+      for(const car of data.cars||[])map[String(car.id)]=Array.isArray(car.fuels)?car.fuels:[];
+      setFuelConfig(map);setVerifiedFuelAdmin(data.isAdmin===true);setFuelReady(true);
+      if(data.isAdmin===true)setIsAdmin(true);
+    } catch {setFuelReady(false);setVerifiedFuelAdmin(false);}
+  }
   async function loadData() {
+    void loadFuelConfig();
     const carsRes = await supabase.from("cars").select("*").order("name");
 
     if (carsRes.error) {
@@ -400,42 +426,27 @@ export default function AutaPage() {
   }
 
   async function saveCar() {
-    if (!carName.trim()) {
-      alert(t.enterName);
-      return;
-    }
-
-    let error: any = null;
-
-    if (editingCar) {
-      const res = await supabase
-        .from("cars")
-        .update({
-          name: carName.trim(),
-          plate: plate.trim(),
-          registration_until: registrationUntil || null,
-        })
-        .eq("id", editingCar.id);
-      error = res.error;
-    } else {
-      const res = await supabase.from("cars").insert({
-        name: carName.trim(),
-        plate: plate.trim(),
-        registration_until: registrationUntil || null,
-      });
-      error = res.error;
-    }
-
-    if (error) {
-      alert("Fehler: " + error.message);
-      return;
-    }
-
-    setCarName("");
-    setPlate("");
-    setRegistrationUntil("");
-    setEditingCar(null);
-    loadData();
+    if(saveLock.current)return;
+    if(!carName.trim()){alert(t.enterName);return;}
+    if(!fuelReady||!verifiedFuelAdmin){alert(ft.login);return;}
+    if(!selectedFuels.length||selectedFuels.length>4){alert(fuelEditText.choose);return;}
+    saveLock.current=true;setSavingCar(true);
+    let vehicleId=editingCar?.id;
+    const details={name:carName.trim(),plate:plate.trim(),registration_until:registrationUntil||null};
+    let savedDetails=false;
+    try {
+      const res=vehicleId
+        ? await supabase.from("cars").update(details).eq("id",vehicleId).select("id,name,plate,registration_until").single()
+        : await supabase.from("cars").insert(details).select("id,name,plate,registration_until").single();
+      if(res.error||!res.data){alert(ft.error);return;}
+      vehicleId=res.data.id;savedDetails=true;
+      setEditingCar(res.data);
+      const fuelRes=await fetch("/api/vehicle-fuel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"config",carId:vehicleId,fuels:selectedFuels})});
+      if(!fuelRes.ok){alert(fuelEditText.partial);return;}
+      setFuelConfig(old=>({...old,[String(vehicleId)]:[...selectedFuels]}));
+      setCarName("");setPlate("");setRegistrationUntil("");setEditingCar(null);setSelectedFuels([]);
+      void loadData();
+    }catch{alert(savedDetails?fuelEditText.partial:ft.error);}finally{saveLock.current=false;setSavingCar(false);}
   }
 
   async function deleteCar(id: number) {
@@ -452,13 +463,19 @@ export default function AutaPage() {
   }
 
   function startEdit(car: any) {
+    if(saveLock.current)return;
+    if(!fuelReady||!verifiedFuelAdmin){alert(ft.login);return;}
+    setSelectedFuels([...(fuelConfig[String(car.id)]||[])]);
     setEditingCar(car);
+    fleetForm.current?.scrollIntoView({behavior:"smooth",block:"center"});
     setCarName(car.name || "");
     setPlate(car.plate || "");
     setRegistrationUntil(car.registration_until || "");
   }
 
   function cancelEdit() {
+    if(saveLock.current)return;
+    setSelectedFuels([]);
     setEditingCar(null);
     setCarName("");
     setPlate("");
@@ -715,19 +732,27 @@ export default function AutaPage() {
         <>
           <section style={boxStyle}>
             <h2>👨‍💼 {t.fleet}</h2>
-            <Link href="/auta/gorivo?config=1" style={{display:"inline-block",color:"#60a5fa",marginBottom:12}}>{ft.admin}</Link>
+            
 
-            <div style={adminFormStyle}>
+            <div ref={fleetForm} style={adminFormStyle}>
               <input value={carName} onChange={(e) => setCarName(e.target.value)} placeholder={t.name} style={inputStyle} />
               <input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder={t.plate} style={inputStyle} />
               <input type="date" value={registrationUntil} onChange={(e) => setRegistrationUntil(e.target.value)} style={inputStyle} />
 
-              <button onClick={saveCar} style={greenButtonStyle}>
-                {editingCar ? t.edit : t.addCar}
+              <fieldset disabled={savingCar||!fuelReady||!verifiedFuelAdmin} style={{border:"1px solid #444",borderRadius:8,padding:12,margin:0}}>
+                <legend style={{color:"#ff7900",fontWeight:600}}>{ft.config}</legend>
+                <p style={{fontSize:13,color:"#aaa",margin:"0 0 8px"}}>{fuelEditText.multi}</p>
+                <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+                {FUEL_TYPES.map(f=><label key={f} style={{display:"flex",alignItems:"center",gap:8,padding:"9px 12px",border:"1px solid "+(selectedFuels.includes(f)?"#f59e0b":"#444"),background:selectedFuels.includes(f)?"#382408":"#080808",borderRadius:8,cursor:"pointer"}}><input type="checkbox" checked={selectedFuels.includes(f)} onChange={e=>setSelectedFuels(old=>e.target.checked?[...old,f]:old.filter(x=>x!==f))}/>{ft[f]}</label>)}
+                </div>
+                {!fuelReady&&<p style={{color:"#fbbf24"}}>{ft.loadError}</p>}
+              </fieldset>
+              <button onClick={saveCar} disabled={savingCar||!fuelReady||!verifiedFuelAdmin} style={greenButtonStyle}>
+                {savingCar?ft.saving:editingCar?ft.save:t.addCar}
               </button>
 
               {editingCar && (
-                <button onClick={cancelEdit} style={grayButtonStyle}>
+                <button onClick={cancelEdit} disabled={savingCar} style={grayButtonStyle}>
                   {t.cancel}
                 </button>
               )}
@@ -738,11 +763,12 @@ export default function AutaPage() {
                 <strong>{car.name} {car.plate ? `- ${car.plate}` : ""}</strong>
                 <p>{carStatus(car)}</p>
                 <p>{t.registration}: {car.registration_until || "-"}</p>
+                <p>{ft.config}: <span style={{color:fuelConfig[String(car.id)]?.length?"#4ade80":"#fbbf24"}}>{!fuelReady?ft.loadError:fuelConfig[String(car.id)]?.length?fuelConfig[String(car.id)].map(f=>ft[f]).join(" / "):ft.unconfigured}</span></p>
 
                 {isRegistrationWarning(car.registration_until) && <p style={{ fontWeight: "bold" }}>⚠️ {t.warning}</p>}
 
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                  <button onClick={() => startEdit(car)} style={blueSmallButtonStyle}>{t.edit}</button>
+                  <button onClick={() => startEdit(car)} disabled={savingCar||!fuelReady||!verifiedFuelAdmin} style={blueSmallButtonStyle}>{t.edit}</button>
                   <button onClick={() => deleteCar(car.id)} style={redSmallButtonStyle}>{t.delete}</button>
                 </div>
               </div>
