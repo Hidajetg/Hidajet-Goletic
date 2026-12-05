@@ -2,6 +2,8 @@
 import { capturePickedFile } from "../lib/capture-picked-files";
 
 import Link from "next/link";
+import {fuelLabels} from "../lib/vehicle-fuel-labels";
+import {readAppLanguage,normalizeAppLanguage} from "../lib/language";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 
@@ -263,10 +265,11 @@ export default function AutaPage() {
   const [uploading, setUploading] = useState(false);
 
   const t = translations[lang] || translations.de;
+  const ft = fuelLabels[normalizeAppLanguage(lang)];
 
   useEffect(() => {
     const name = localStorage.getItem("worker_name") || "";
-    const savedLang = localStorage.getItem("lang") || "de";
+    const savedLang = readAppLanguage();
 
     setWorkerName(name);
     setIsAdmin(ADMINI.includes(name));
@@ -573,6 +576,7 @@ export default function AutaPage() {
       </Link>
 
       <h1 style={titleStyle}>🚗 {t.title}</h1>
+      <Link href="/auta/gorivo" style={{display:"block",textAlign:"center",background:"#0f766e",color:"#fff",fontWeight:600,borderRadius:10,padding:14,marginBottom:14,textDecoration:"none"}}>⛽ {ft.title}</Link>
 
       <section style={highlightBoxStyle}>
         <h2>👷 {t.myCar}</h2>
@@ -711,6 +715,7 @@ export default function AutaPage() {
         <>
           <section style={boxStyle}>
             <h2>👨‍💼 {t.fleet}</h2>
+            <Link href="/auta/gorivo?config=1" style={{display:"inline-block",color:"#60a5fa",marginBottom:12}}>{ft.admin}</Link>
 
             <div style={adminFormStyle}>
               <input value={carName} onChange={(e) => setCarName(e.target.value)} placeholder={t.name} style={inputStyle} />
