@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { supabase } from "../lib/supabase";
+import { readAppLanguage } from "../lib/language";
 
 const translations: any = {
   de: {
@@ -89,54 +89,35 @@ export default function BaustellenPage() {
   const [opis, setOpis] = useState("");
   const [baustellen, setBaustellen] = useState<any[]>([]);
   const [lang, setLang] = useState("ba");
+  const [isAdmin,setIsAdmin]=useState(false);
+  const [scheduled,setScheduled]=useState<string[]>([]);
+  const [saving,setSaving]=useState(false);
+  const [loadError,setLoadError]=useState(false);
 
   const t = translations[lang] || translations.ba;
 
   useEffect(() => {
-    const savedLang = localStorage.getItem("lang") || "ba";
+    const savedLang = readAppLanguage();
     setLang(savedLang);
-    loadBaustellen();
+    void loadBaustellen();
+    const refresh=()=>{if(document.visibilityState==="visible")void loadBaustellen();};
+    window.addEventListener("focus",refresh);document.addEventListener("visibilitychange",refresh);
+    const timer=window.setInterval(refresh,60000);
+    return ()=>{window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);window.clearInterval(timer);};
   }, []);
 
+  const msg=({de:{load:"Baustellen konnten nicht geladen werden. Bitte erneut anmelden oder aktualisieren.",save:"Speichern fehlgeschlagen.",today:"Heute eingeplant"},ba:{load:"Gradilišta nisu učitana. Prijavi se ponovo ili osvježi.",save:"Spremanje nije uspjelo.",today:"Danas u rasporedu"},cz:{load:"Stavby nelze načíst. Přihlaste se znovu nebo obnovte stránku.",save:"Uložení selhalo.",today:"Dnes v rozvrhu"},uz:{load:"Obyektlar yuklanmadi. Qayta kiring yoki yangilang.",save:"Saqlanmadi.",today:"Bugungi reja"},en:{load:"Sites could not be loaded. Sign in again or refresh.",save:"Saving failed.",today:"Scheduled today"}} as Record<string,{load:string;save:string;today:string}>)[lang]||{load:"Baustellen konnten nicht geladen werden.",save:"Speichern fehlgeschlagen.",today:"Heute eingeplant"};
   async function loadBaustellen() {
-    const { data, error } = await supabase
-      .from("baustellen")
-      .select("*")
-      .eq("status", "Aktiv")
-      .order("id", { ascending: false });
-
-    if (error) {
-      alert("LOAD: " + error.message);
-      return;
-    }
-
-    setBaustellen(data || []);
+    try{const res=await fetch("/api/baustellen-list",{cache:"no-store"});if(!res.ok)throw Error();
+    const j=await res.json();setIsAdmin(j.isAdmin===true);setBaustellen(j.sites||[]);setScheduled(j.scheduled||[]);setLoadError(false);}
+    catch{setIsAdmin(false);setLoadError(true);}
   }
-
   async function saveBaustelle() {
-    if (!naziv.trim()) {
-      alert(t.enterName);
-      return;
-    }
-
-    const { error } = await supabase.from("baustellen").insert([
-      {
-        naziv: naziv.trim(),
-        lokacija: lokacija.trim(),
-        opis: opis.trim(),
-        status: "Aktiv",
-      },
-    ]);
-
-    if (error) {
-      alert("INSERT: " + error.message);
-      return;
-    }
-
-    setNaziv("");
-    setLokacija("");
-    setOpis("");
-    await loadBaustellen();
+    if(!isAdmin||saving)return;
+    if(!naziv.trim()){alert(t.enterName);return;}
+    setSaving(true);
+    try{const res=await fetch("/api/baustellen-list",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({naziv,lokacija,opis})});if(!res.ok)throw Error();
+    setNaziv("");setLokacija("");setOpis("");await loadBaustellen();}catch{alert(msg.save);}finally{setSaving(false);}
   }
 
   return (
@@ -145,7 +126,7 @@ export default function BaustellenPage() {
         background: "#000",
         minHeight: "100vh",
         color: "white",
-        padding: "40px",
+        padding: "clamp(12px, 4vw, 40px)",
       }}
     >
       <div style={topNavStyle}>
@@ -162,7 +143,7 @@ export default function BaustellenPage() {
 
       <p style={{ color: "#aaa", marginBottom: "40px" }}>{t.overview}</p>
 
-      <div style={boxStyle}>
+      {isAdmin&&<div style={boxStyle}>
         <h2 style={{ marginBottom: "20px" }}>+ {t.newSite}</h2>
 
         <div style={formGridStyle}>
@@ -188,11 +169,11 @@ export default function BaustellenPage() {
           style={textareaStyle}
         />
 
-        <button onClick={saveBaustelle} style={saveButtonStyle}>
+        <button onClick={saveBaustelle} disabled={saving} style={saveButtonStyle}>
           {t.save}
         </button>
-      </div>
-
+      </div>}
+      {loadError&&<p role="alert" style={{color:"#fbbf24"}}>{msg.load}</p>}
       <div style={{ display: "grid", gap: "20px" }}>
         {baustellen.length === 0 && <div style={emptyStyle}>{t.empty}</div>}
 
@@ -204,6 +185,7 @@ export default function BaustellenPage() {
           >
             <div style={cardStyle}>
               <h2 style={{ marginTop: 0 }}>{b.naziv}</h2>
+              {!isAdmin&&scheduled.includes(String(b.id))&&<p style={{color:"#fbbf24",fontSize:14}}>{scheduled.indexOf(String(b.id))+1}. {msg.today}</p>}
 
               {b.lokacija && <p>{b.lokacija}</p>}
 
@@ -247,7 +229,7 @@ const archiveLinkStyle: any = {
 };
 
 const titleStyle: any = {
-  fontSize: "64px",
+  fontSize: "clamp(30px, 7vw, 64px)",
   fontWeight: "bold",
   marginBottom: "10px",
 };
@@ -261,12 +243,13 @@ const boxStyle: any = {
 
 const formGridStyle: any = {
   display: "grid",
-  gridTemplateColumns: "1fr 1fr",
+  gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,220px),1fr))",
   gap: "15px",
   marginBottom: "20px",
 };
 
 const inputStyle: any = {
+  minWidth:0, width:"100%",boxSizing:"border-box",
   padding: "16px",
   borderRadius: "10px",
   border: "none",
@@ -275,6 +258,7 @@ const inputStyle: any = {
 };
 
 const textareaStyle: any = {
+  boxSizing:"border-box",
   width: "100%",
   minHeight: "110px",
   padding: "16px",

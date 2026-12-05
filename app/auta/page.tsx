@@ -253,6 +253,8 @@ export default function AutaPage() {
   const [history, setHistory] = useState<any[]>([]);
   const [damages, setDamages] = useState<any[]>([]);
   const [selectedCarId, setSelectedCarId] = useState("");
+  const [showFree,setShowFree]=useState(false);
+  const [garageError,setGarageError]=useState(false);
 
   const [carName, setCarName] = useState("");
   const [plate, setPlate] = useState("");
@@ -286,7 +288,7 @@ export default function AutaPage() {
     const savedLang = readAppLanguage();
 
     setWorkerName(name);
-    setIsAdmin(ADMINI.includes(name));
+    setIsAdmin(false);
     setLang(savedLang);
 
     loadData();
@@ -318,44 +320,19 @@ export default function AutaPage() {
     return diff <= 30 * 24 * 60 * 60 * 1000;
   }
 
-  async function loadFuelConfig() {
+  async function loadData() {
     try {
-      const res=await fetch("/api/vehicle-fuel",{cache:"no-store"});
-      if(!res.ok){setFuelReady(false);setVerifiedFuelAdmin(false);return;}
+      const res=await fetch("/api/vehicle-fuel?garage=1",{cache:"no-store"});
+      if(!res.ok)throw Error();
       const data=await res.json();
       const map:Record<string,FuelType[]>={};
       for(const car of data.cars||[])map[String(car.id)]=Array.isArray(car.fuels)?car.fuels:[];
       setFuelConfig(map);setVerifiedFuelAdmin(data.isAdmin===true);setFuelReady(true);
-      if(data.isAdmin===true)setIsAdmin(true);
-    } catch {setFuelReady(false);setVerifiedFuelAdmin(false);}
-  }
-  async function loadData() {
-    void loadFuelConfig();
-    const carsRes = await supabase.from("cars").select("*").order("name");
-
-    if (carsRes.error) {
-      alert("Fehler Autos: " + carsRes.error.message);
-      return;
-    }
-
-    setCars(carsRes.data || []);
-
-    const activeRes = await supabase
-      .from("car_assignments")
-      .select("*, cars(*)")
-      .eq("is_active", true)
-      .order("check_in_at", { ascending: false });
-
-    if (!activeRes.error) setActiveAssignments(activeRes.data || []);
-
-    const historyRes = await supabase
-      .from("car_assignments")
-      .select("*, cars(*)")
-      .order("check_in_at", { ascending: false })
-      .limit(200);
-
-    if (!historyRes.error) setHistory(historyRes.data || []);
-
+      setIsAdmin(data.isAdmin===true);setWorkerName(data.workerName);
+      setCars(data.cars||[]);setActiveAssignments(data.activeAssignments||[]);setGarageError(false);
+      if(!data.isAdmin){setHistory([]);setDamages([]);return;}
+      setHistory(data.history||[]);
+    } catch {setFuelReady(false);setVerifiedFuelAdmin(false);setIsAdmin(false);setCars([]);setActiveAssignments([]);setGarageError(true);return;}
     const damageRes = await supabase
       .from("car_damages")
       .select("*, cars(*)")
@@ -364,65 +341,18 @@ export default function AutaPage() {
     if (!damageRes.error) setDamages(damageRes.data || []);
   }
 
-  const myActiveCar = activeAssignments.find((a) => a.worker_name === workerName);
+  const myActiveCar = activeAssignments.find((a) => String(a.worker_name).trim().toLowerCase() === workerName.trim().toLowerCase());
   const takenCarIds = activeAssignments.map((a) => a.car_id);
   const freeCars = cars.filter((car) => !takenCarIds.includes(car.id));
+  const allowedDamageCars=cars;
 
-  async function takeCar(carId: number) {
-    if (!workerName) {
-      alert(t.notLoggedIn);
-      return;
-    }
-
-    if (myActiveCar) {
-      alert(t.alreadyHaveCar);
-      return;
-    }
-
-    const activeCheck = await supabase
-      .from("car_assignments")
-      .select("*")
-      .eq("car_id", carId)
-      .eq("is_active", true);
-
-    if ((activeCheck.data || []).length > 0) {
-      alert(t.alreadyTaken);
-      loadData();
-      return;
-    }
-
-    const { error } = await supabase.from("car_assignments").insert({
-      car_id: carId,
-      worker_name: workerName,
-      assignment_date: today(),
-      check_in_at: new Date().toISOString(),
-      is_active: true,
-    });
-
-    if (error) {
-      alert(t.alreadyTaken + "\n\n" + error.message);
-      return;
-    }
-
-    setSelectedCarId("");
-    loadData();
+  async function takeCar(carId:number) {
+    if(!workerName){alert(t.notLoggedIn);return;}
+    if(myActiveCar){alert(t.alreadyHaveCar);return;}
+    try{const r=await fetch("/api/vehicle-fuel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"take",carId})});if(!r.ok){const j=await r.json();alert(j.error==="alreadyHaveCar"?t.alreadyHaveCar:j.error==="alreadyTaken"?t.alreadyTaken:ft.error);}else setSelectedCarId("");}catch{alert(ft.error);}finally{void loadData();}
   }
-
-  async function returnCar(assignmentId: number) {
-    const { error } = await supabase
-      .from("car_assignments")
-      .update({
-        check_out_at: new Date().toISOString(),
-        is_active: false,
-      })
-      .eq("id", assignmentId);
-
-    if (error) {
-      alert("Fehler: " + error.message);
-      return;
-    }
-
-    loadData();
+  async function returnCar(assignmentId:number) {
+    try{const r=await fetch("/api/vehicle-fuel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"return",assignmentId})});if(!r.ok)alert(ft.error);}catch{alert(ft.error);}finally{void loadData();}
   }
 
   async function saveCar() {
@@ -595,6 +525,8 @@ export default function AutaPage() {
       <h1 style={titleStyle}>🚗 {t.title}</h1>
       <Link href="/auta/gorivo" style={{display:"block",textAlign:"center",background:"#0f766e",color:"#fff",fontWeight:600,borderRadius:10,padding:14,marginBottom:14,textDecoration:"none"}}>⛽ {ft.title}</Link>
 
+      {garageError&&<p role="alert" style={{color:"#fbbf24"}}>{ft.loadError}</p>}
+      {isAdmin&&<Link href="/ekonomija/gorivo" style={{display:"block",textAlign:"center",background:"#333",color:"#fff",padding:12,borderRadius:8,marginBottom:12,textDecoration:"none"}}>Tankübersicht / Fahrzeugkosten</Link>}
       <section style={highlightBoxStyle}>
         <h2>👷 {t.myCar}</h2>
 
@@ -618,6 +550,7 @@ export default function AutaPage() {
           <>
             <p style={{ color: "#aaa" }}>{t.noActive}</p>
 
+            {isAdmin&&<>
             <select
               value={selectedCarId}
               onChange={(e) => setSelectedCarId(e.target.value)}
@@ -637,14 +570,15 @@ export default function AutaPage() {
             >
               🟢 {t.takeCar}
             </button>
+            </>}
           </>
         )}
       </section>
 
       <section style={boxStyle}>
-        <h2>🟢 {t.freeCars}</h2>
+        <button onClick={()=>setShowFree(v=>!v)} aria-expanded={isAdmin||showFree} style={{width:"100%",background:"transparent",border:0,color:"#fff",textAlign:"left",cursor:"pointer",fontSize:18}}>🟢 {t.freeCars} ({freeCars.length}) {isAdmin||showFree?"▾":"▸"}</button>
 
-        {freeCars.length === 0 ? (
+        {(isAdmin||showFree)&& (freeCars.length === 0 ? (
           <p style={{ color: "#aaa" }}>{t.noFreeCars}</p>
         ) : (
           freeCars.map((car) => (
@@ -662,10 +596,10 @@ export default function AutaPage() {
               )}
             </div>
           ))
-        )}
+        ))}
       </section>
 
-      <section style={boxStyle}>
+      {isAdmin&&<section style={boxStyle}>
         <h2>🔵 {t.currentUse}</h2>
 
         {activeAssignments.length === 0 ? (
@@ -691,7 +625,7 @@ export default function AutaPage() {
             </div>
           ))
         )}
-      </section>
+      </section>}
 
       <section style={boxStyle}>
         <h2>🔧 {t.reportDamage}</h2>
@@ -702,7 +636,7 @@ export default function AutaPage() {
           style={inputStyle}
         >
           <option value="">{t.chooseCar}</option>
-          {cars.map((car) => (
+          {allowedDamageCars.map((car) => (
             <option key={car.id} value={car.id}>
               {car.name} {car.plate ? `- ${car.plate}` : ""}
             </option>
