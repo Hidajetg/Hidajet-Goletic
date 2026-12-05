@@ -554,6 +554,12 @@ export default function DashboardPage() {
           </Link>
         )}
 
+        {isAdmin && (
+          <Link href="/ekonomija" style={{...buttonStyle, background:"#0f766e"}}>
+            📊 {({de:"Wirtschaft",ba:"Ekonomija",uz:"Iqtisodiyot",cz:"Ekonomika",en:"Economy"} as Record<string,string>)[lang] || "Ekonomija"}
+          </Link>
+        )}
+
         <Link href="/pregled-sati" style={isAdmin ? buttonStyle : {...buttonStyle,order:2}}>
           ⏰ {t.hours}
         </Link>
