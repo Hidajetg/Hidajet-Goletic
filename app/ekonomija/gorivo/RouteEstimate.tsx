@@ -1,0 +1,7 @@
+"use client";
+import {useActionState} from "react";
+export default function RouteEstimate({action,origin}:{action:(previous:string,form:FormData)=>Promise<string>;origin:string}){
+ const [answer,submit,pending]=useActionState(action,"");
+ const input={background:"#080808",color:"#fff",border:"1px solid #555",borderRadius:6,padding:9,width:"100%",boxSizing:"border-box" as const};
+ return <section style={{background:"#101010",border:"1px solid #333",borderRadius:8,padding:12,marginBottom:12}}><h3>Google Maps – Entfernung berechnen</h3><p style={{color:"#aaa"}}>Die exakten Adressen werden zur Routenberechnung an Google übermittelt. Kosten können anfallen. Ergebnis prüfen und als Hin- und Rückfahrt übernehmen.</p><form action={submit} style={{display:"grid",gap:8,maxWidth:650}}><label>Firmenstandort (Abfahrtsadresse)<input name="origin" required maxLength={300} defaultValue={origin} style={input}/></label><label>Baustellenadresse<input name="destination" required maxLength={300} style={input}/></label><button disabled={pending} style={{background:"#0f766e",color:"#fff",padding:10,border:0,borderRadius:6}}>{pending?"Berechnung...":"Route berechnen"}</button></form>{answer&&<p role="status">{answer}</p>}</section>;
+}
