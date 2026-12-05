@@ -6,6 +6,7 @@ import {supabaseAdmin as db} from "../../lib/supabase-admin";
 import {splitMonthlyCents,viennaMonth} from "../../lib/fuel-allocation";
 import {fuelLabels} from "../../lib/vehicle-fuel-labels";
 import EconomyAI from "../EconomyAI";
+import RouteEstimate from "./RouteEstimate";
 import type {CSSProperties,ReactNode} from "react";
 export const dynamic="force-dynamic";
 export const maxDuration=60;
@@ -22,6 +23,17 @@ function monthOf(v:unknown){const s=String(v||"");return /^(20\d\d)-(0[1-9]|1[0-
 function monthEnd(m:string){const d=new Date(m+"-01T12:00:00Z");d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString().slice(0,10);}
 function positiveId(v:unknown){const s=String(v||"");if(!/^\d+$/.test(s)||!Number.isSafeInteger(Number(s))||Number(s)<=0)throw Error("Ungültige ID.");return s;}
 function amount(v:unknown,max:number){const s=String(v??"").trim();if(!/^\d{1,6}(?:[.,]\d{1,2})?$/.test(s))throw Error("Ungültige Kilometerangabe.");const n=Number(s.replace(",","."));if(n>max)throw Error("Kilometerangabe zu groß.");return n;}
+async function routeEstimate(_previous:string,f:FormData){
+ "use server";if(!await getVerifiedAdmin())return "Zugriff verweigert.";
+ const key=process.env.GOOGLE_MAPS_ROUTES_API_KEY;if(!key)return "Google Maps Routes API ist nicht eingerichtet.";
+ const origin=String(f.get("origin")||"").trim().slice(0,300),destination=String(f.get("destination")||"").trim().slice(0,300);
+ if(!origin||!destination)return "Beide Adressen eingeben.";
+ async function distance(from:string,to:string){
+  const res=await fetch("https://routes.googleapis.com/directions/v2:computeRoutes",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":key!,"X-Goog-FieldMask":"routes.distanceMeters"},body:JSON.stringify({origin:{address:from},destination:{address:to},travelMode:"DRIVE",routingPreference:"TRAFFIC_UNAWARE",computeAlternativeRoutes:false}),signal:AbortSignal.timeout(15000)});
+  if(!res.ok)throw Error();const j=await res.json(),m=j.routes?.[0]?.distanceMeters;if(typeof m!=="number"||!Number.isFinite(m)||m<0)throw Error();return m/1000;
+ }
+ try{const [out,back]=await Promise.all([distance(origin,destination),distance(destination,origin)]);return "Hinfahrt: "+num(out)+" km · Rückfahrt: "+num(back)+" km · Gesamt: "+num(Math.round((out+back)*100)/100)+" km. Bitte prüfen und in der Streckentabelle speichern.";}catch{return "Route konnte nicht berechnet werden. Adressen und API-Konfiguration prüfen.";}
+}
 async function saveDistance(f:FormData){
  "use server";const admin=await getVerifiedAdmin();if(!admin)throw Error("Zugriff verweigert.");
  const site=positiveId(f.get("site")),km=amount(f.get("km"),2000);
@@ -111,7 +123,7 @@ export default async function FuelOverview({searchParams}:{searchParams:Promise<
  {!selected?<p>Bitte ein Fahrzeug auswählen.</p>:<>
  <p>{selected.name} {selected.plate} · Tankzahlungen: {eur(paidCents/100)}</p><p>Vorschlag: {num(knownKm)} km · {missingDistances} fehlende Entfernungen · {ambiguous} mehrdeutige Tage · {plannedOnly} Tage nur aus Planung · {unmatched} ohne Baustelle.</p><p>Aus erfassten Tachoständen innerhalb des Monats: {observed===null?"—":num(observed)+" km (nur zwischen erster und letzter Erfassung)"}.</p>
  {measured&&<p>Gemessener Verbrauch zwischen zwei Volltankungen: {num(measured.value)} {measured.unit}/100 km über {num(measured.distance)} km.</p>}
- <details style={{margin:"12px 0"}} open={missingDistances>0}><summary>Strecken hinterlegen – Hin- und Rückfahrt ab Firmenstandort</summary><p style={{color:"#aaa"}}>Google Maps API ist nicht eingerichtet. Die tatsächliche Straßenentfernung bitte in Maps prüfen und hier eintragen. Keine Luftlinien oder erfundenen Entfernungen.</p>
+ <details style={{margin:"12px 0"}} open={missingDistances>0}><summary>Strecken hinterlegen – Hin- und Rückfahrt ab Firmenstandort</summary><p style={{color:"#aaa"}}>{process.env.GOOGLE_MAPS_ROUTES_API_KEY?"Die tatsächliche Straßenentfernung prüfen und hier speichern.":"Google Maps API ist nicht eingerichtet. Die tatsächliche Straßenentfernung bitte in Maps prüfen und hier eintragen."} Keine Luftlinien oder erfundenen Entfernungen.</p>{process.env.GOOGLE_MAPS_ROUTES_API_KEY&&<RouteEstimate action={routeEstimate} origin={process.env.SOLSTONE_ROUTE_ORIGIN||""}/>}
  {ordered.map(s=>{const id=String(s.id);return <form key={id} action={saveDistance} style={form}><input type="hidden" name="site" value={id}/><span style={{minWidth:180}}>{s.naziv} {s.lokacija||""}</span><input name="km" aria-label="Hin- und Rückfahrt km" type="number" step="0.01" min="0" max="2000" defaultValue={distances.get(id)??""} required style={{...field,width:110}}/><button disabled={failed} style={btn}>km speichern</button>{s.lokacija&&!String(s.lokacija).startsWith("http")&&<a href={"https://www.google.com/maps/dir/?api=1&origin="+encodeURIComponent("Zirl, Tirol, Österreich")+"&destination="+encodeURIComponent(s.lokacija+", Österreich")+"&travelmode=driving"} target="_blank" rel="noreferrer" style={{color:"#60a5fa"}}>Route prüfen</a>}</form>;})}</details>
  <form action={saveAllocation}><input type="hidden" name="car" value={car}/><input type="hidden" name="month" value={month}/><label>Gesamtkilometer im Monat (tatsächlich, inkl. sonstiger Fahrten) <input name="total" type="number" min="0.01" max="100000" step="0.01" required defaultValue={saved?.total_km??""} style={field}/></label>
  <Table heads={["Baustelle","Erkannte Tage","Vorschlag km","Bestätigte km","Zugeordnet (gespeichert)"]}>{ordered.map(s=>{const id=String(s.id),days=proposals.get(id)||0,km=distances.get(id),suggest=days>0&&km!==undefined?Math.round(days*km*100)/100:null;return <tr key={id}><C>{s.naziv}</C><C>{days||"—"}</C><C>{suggest===null?"—":num(suggest)}</C><C><input name={"km:"+id} type="number" min="0" max="100000" step="0.01" defaultValue={saved?savedKm[id]??"":suggest??""} style={{...field,width:100}}/></C><C>{split?eur((split[id]||0)/100):"—"}</C></tr>;})}</Table>
