@@ -22,7 +22,7 @@ function finite(x:unknown){if(x===null||x===undefined||String(x).trim()==="")ret
 function str(f:FormData,k:string){return String(f.get(k)??"").trim().slice(0,250);}
 function val(f:FormData,k:string){const n=finite(str(f,k));if(n===null||n>1e9)throw new Error("Unesite ispravan iznos.");return n;}
 function yearOf(s:unknown){const y=Number(s);return Number.isInteger(y)&&y>=2000&&y<=2100?y:new Date().getFullYear();}
-const categories=["Najam poslovnog prostora","Struja / voda / grijanje","Plate uprave","Plate i doprinosi radnika","Vozila / leasing","Gorivo","Smještaj radnika","Alat i mašine","Osiguranje","Knjigovodstvo","Telefon / internet","Softver / AI","Ostalo"];
+const categories=["Najam poslovnog prostora","Najam lagera","Najam shopa","Održavanje poslovnog prostora","Održavanje vozila","Struja / voda / grijanje","Plate uprave","Plate i doprinosi radnika","Vozila / leasing","Gorivo","Smještaj radnika","Alat i mašine","Osiguranje","Knjigovodstvo","Telefon / internet","Softver / AI","Ostalo"];
 function annual(d:Row){return Number(d.amount)*(d.frequency==="monthly"?12:1);}
 function Label({name,children}:{name:string,children:ReactNode}){return <label style={{display:"grid",gap:4,fontSize:13,color:"#ccc"}}>{name}{children}</label>;}
 function Table({heads,children}:{heads:string[],children:ReactNode}){return <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:13,textAlign:"left"}}><thead><tr>{heads.map(h=><th key={h} style={{padding:8,borderBottom:"1px solid #444",color:"#aaa"}}>{h}</th>)}</tr></thead><tbody>{children}</tbody></table></div>;}
@@ -37,17 +37,31 @@ async function save(f:FormData){
   const workers=f.getAll("workers").map(String).filter(x=>/^\d+$/.test(x)).slice(0,100);
   const target=str(f,"site");
   if(scope==="workers"&&!workers.length||scope==="site"&&!/^\d+$/.test(target))throw new Error("Odaberite primaoca troška.");
-  data={name,category,frequency,scope,workers:scope==="workers"?[...new Set(workers)]:[],site:scope==="site"?target:"",amount:val(f,"amount"),estimated:f.get("estimated")==="on"};
+  const car=str(f,"car");
+  if(car&&!/^\d+$/.test(car))throw new Error("Neispravno vozilo.");
+  if(category==="Gorivo"&&!car)throw new Error("Odaberite vozilo za gorivo.");
+  if(car){const {data:vehicle,error}=await db.from("cars").select("id").eq("id",Number(car)).maybeSingle();if(error||!vehicle)throw new Error("Vozilo nije pronađeno.");}
+  data={name,category,frequency,scope,car,workers:scope==="workers"?[...new Set(workers)]:[],site:scope==="site"?target:"",amount:val(f,"amount"),estimated:f.get("estimated")==="on"};
  }else if(kind==="worker"){
   const worker=str(f,"worker"),hours=val(f,"hours");if(!/^\d+$/.test(worker)||hours<=0||hours>8760)throw new Error("Neispravni podaci radnika.");
   data={worker,hours,cost:val(f,"cost")};
  }else if(kind==="price"){
   const name=str(f,"name"),u=str(f,"unit"),material=str(f,"material");
   if(!u||(!name&&!/^\d+$/.test(material)))throw new Error("Unesite artikl i jedinicu.");
-  data={material,name,unit:u,price:val(f,"price")};
+  const site=str(f,"site"),entry=str(f,"entry");
+  if(entry&&(!/^\d+$/.test(site)||!/^(site|room):\d+$/.test(entry)))throw new Error("Neispravna stavka.");
+  data={material,name,unit:u,price:val(f,"price"),site:entry?site:"",entry};
  }else if(kind==="site"){
   const site=str(f,"site");if(!/^\d+$/.test(site))throw new Error("Odaberite gradilište.");
-  data={site,labor:str(f,"labor")===""?null:val(f,"labor"),material:str(f,"material")===""?null:val(f,"material"),other:str(f,"other")===""?null:val(f,"other")};
+  const invoiceId=str(f,"invoice");let invoiceTotal:number|null=null,invoiceName="",invoiceEvidence="";
+  if(invoiceId){
+   const {data:review,error}=await db.from("invoice_review_requests").select("id,invoice_name,invoice_path,result,approved_at").eq("id",invoiceId).eq("baustelle_id",Number(site)).eq("status","approved").maybeSingle();
+   if(error||!review||!review.invoice_path)throw new Error("Odobreni račun nije pronađen.");
+   const cents=finite(review.result?.financial?.invoice_cents);
+   if(cents===null||!review.result?.financial?.invoice_evidence)throw new Error("Račun nema potvrđen neto iznos.");
+   invoiceTotal=cents/100;invoiceName=String(review.invoice_name||"Rechnung");invoiceEvidence=String(review.result.financial.invoice_evidence);
+  }
+  data={site,invoiceId,invoiceTotal,invoiceName,invoiceEvidence,labor:str(f,"labor")===""?null:val(f,"labor"),material:str(f,"material")===""?null:val(f,"material"),other:str(f,"other")===""?null:val(f,"other")};
  }else throw new Error("Neispravan tip.");
  const {error}=await db.from(table).insert({year,kind,data,created_by:Number(admin.id)});if(error)throw new Error("Spremanje nije uspjelo.");
  revalidatePath("/ekonomija");
@@ -61,22 +75,24 @@ async function remove(f:FormData){
 }
 function Delete({id}:{id:number}){return <form action={remove}><input type="hidden" name="id" value={id}/><button style={{...btn,background:"#702222",padding:"5px 8px"}}>Obriši</button></form>;}
 function Hidden({year,kind}:{year:number,kind:string}){return <><input type="hidden" name="year" value={year}/><input type="hidden" name="kind" value={kind}/></>;}
-export default async function EkonomijaPage({searchParams}:{searchParams:Promise<{year?:string;site?:string}>}){
+export default async function EkonomijaPage({searchParams}:{searchParams:Promise<{year?:string;site?:string;tab?:string}>}){
  const admin=await getVerifiedAdmin();if(!admin)redirect("/dashboard");
  const params=await searchParams,year=yearOf(params.year),site=/^\d+$/.test(params.site||"")?String(params.site):"";
- const [rr,ww,ss,mm]=await Promise.all([
+ const tab=["sites","workers","fixed","prices"].includes(params.tab||"")?String(params.tab):"sites";
+ const [rr,ww,ss,mm,cc]=await Promise.all([
   db.from(table).select("id,kind,data").eq("year",year).order("id",{ascending:false}).limit(1000),
   db.from("workers").select("id,name,role,active").order("name").limit(1000),
-  db.from("baustellen").select("id,naziv,status").order("naziv").limit(1000),
-  db.from("materials").select("id,naziv,jedinica").order("naziv").limit(1000)
+  db.from("baustellen").select("id,naziv,status,created_at").order("created_at",{ascending:true}).order("id").limit(1000),
+  db.from("materials").select("id,naziv,jedinica").order("naziv").limit(1000),
+  db.from("cars").select("id,name,plate").order("name").limit(1000)
  ]);
- if(rr.error||ww.error||ss.error||mm.error)return <main style={{background:"#000",color:"#fff",minHeight:"100vh",padding:16}}><Link href="/dashboard">← Dashboard</Link><p>Finansijski podaci nisu učitani. Pokušajte ponovo.</p></main>;
- const records:Row[]=rr.data||[],workers:Row[]=ww.data||[],sites:Row[]=ss.data||[],catalog:Row[]=mm.data||[];
+ if(rr.error||ww.error||ss.error||mm.error||cc.error)return <main style={{background:"#000",color:"#fff",minHeight:"100vh",padding:16}}><Link href="/dashboard">← Dashboard</Link><p>Finansijski podaci nisu učitani. Pokušajte ponovo.</p></main>;
+ const records:Row[]=rr.data||[],workers:Row[]=ww.data||[],sites:Row[]=ss.data||[],catalog:Row[]=mm.data||[],cars:Row[]=cc.data||[];
  const name=(id:unknown)=>workers.find(w=>String(w.id)===String(id))?.name||String(id);
  const siteName=(id:unknown)=>sites.find(s=>String(s.id)===String(id))?.naziv||String(id);
  const expenses=records.filter(r=>r.kind==="expense");
  function latest(kind:string,key:(d:Row)=>string){const map=new Map<string,Row>();for(const r of records.filter(r=>r.kind===kind)){const k=key(r.data);if(!map.has(k))map.set(k,r);}return [...map.values()];}
- const plans=latest("worker",d=>d.worker),prices=latest("price",d=>(d.material?"id:"+d.material:"name:"+norm(d.name))+"|"+unit(d.unit)),revenues=latest("site",d=>d.site);
+ const plans=latest("worker",d=>d.worker),prices=latest("price",d=>d.entry?d.site+"|"+d.entry:(d.material?"id:"+d.material:"name:"+norm(d.name))+"|"+unit(d.unit)),revenues=latest("site",d=>d.site);
  const general=expenses.filter(r=>r.data.scope==="general").reduce((s,r)=>s+annual(r.data),0);
  const totalHours=plans.reduce((s,r)=>s+Number(r.data.hours),0);
  const overhead=totalHours>0?general/totalHours:null;
@@ -88,32 +104,60 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  const missingPlans=activeWorkers.filter(w=>!plans.some(p=>p.data.worker===String(w.id))).length;
  if(missingPlans)warnings.push("Nedostaje godišnji obračun za "+missingPlans+" aktivnih radnika; opći trošak po satu je privremen.");
  if(expenses.some(r=>r.data.estimated))warnings.push("Dio troškova je procijenjen.");
- let laborKnown=0,materialKnown=0,siteHours=0,missingRates=0,missingPrices=0,missingQuantities=0,siteError=false;
- const used:Row[]=[],hoursBy=new Map<string,number>();
- const selected=sites.find(s=>String(s.id)===site);
- const revenue=revenues.find(r=>r.data.site===site)?.data;
- const direct=expenses.filter(r=>r.data.scope==="site"&&r.data.site===site).reduce((s,r)=>s+annual(r.data),0);
- let invoiceNet:number|null=null;
- if(selected){
-  const from=year+"-01-01",to=(year+1)+"-01-01";
-  const [hh,bb,rooms,inv]=await Promise.all([
-   db.from("baustelle_hours").select("worker_id,radnik,sati,ukupno_sati,tip_unosa").eq("baustelle_id",Number(site)).gte("datum",from).lt("datum",to).limit(1000),
-   db.from("baustelle_material").select("id,material_id,materijal,kolicina,jedinica,custom_naziv,custom_jedinica").eq("baustelle_id",Number(site)).gte("created_at",from).lt("created_at",to).limit(1000),
-   db.from("prostorije").select("id").eq("baustelle_id",Number(site)).limit(1000),
-   db.from("invoice_review_requests").select("result,approved_at").eq("baustelle_id",Number(site)).eq("status","approved").gte("approved_at",from).lt("approved_at",to).order("approved_at",{ascending:false}).limit(1)
-  ]);
-  let rm:Row[]=[];if(rooms.data?.length){const res=await db.from("room_material").select("id,material_id,kolicina,custom_naziv,custom_jedinica").in("room_id",rooms.data.map(r=>r.id)).gte("created_at",from).lt("created_at",to).limit(1000);rm=res.data||[];if(res.error)siteError=true;}
-  if(hh.error||bb.error||rooms.error||inv.error)siteError=true;
-  if([hh.data?.length,bb.data?.length,rooms.data?.length,rm.length].some(n=>n===1000))siteError=true;
-  for(const h of hh.data||[]){if(norm(h.tip_unosa)&&norm(h.tip_unosa)!=="rad")continue;const q=finite(h.ukupno_sati??h.sati);if(q===null){missingQuantities++;continue;}const id=h.worker_id?String(h.worker_id):"name:"+String(h.radnik);hoursBy.set(id,(hoursBy.get(id)||0)+q);siteHours+=q;}
-  for(const [id,h] of hoursBy){const r=rates.find(r=>r.id===id);if(r?.rate!=null)laborKnown+=h*r.rate;else missingRates++;}
-  for(const r of [...(bb.data||[]),...rm] as Row[]){const c=catalog.find(c=>String(c.id)===String(r.material_id));const n=String(r.custom_naziv||c?.naziv||r.materijal||"Nepoznat materijal"),u=String(r.custom_jedinica||r.jedinica||c?.jedinica||"");const q=finite(r.kolicina);const p=prices.find(p=>unit(p.data.unit)===unit(u)&&(p.data.material?String(p.data.material)===String(r.material_id):norm(p.data.name)===norm(n)));const price=p?finite(p.data.price):null;if(q===null)missingQuantities++;if(price===null)missingPrices++;const cost=q===null||price===null?null:q*price;if(cost!==null)materialKnown+=cost;used.push({n,u,q,price,cost});}
-  const result=inv.data?.[0]?.result;invoiceNet=finite(result?.net_source?.invoice_net);
+ const selected=tab==="sites"?sites.find(s=>String(s.id)===site):undefined;
+ const from=year+"-01-01",to=(year+1)+"-01-01";
+ async function paged(query:(lo:number,hi:number)=>PromiseLike<{data:Row[]|null;error:unknown}>){
+  const rows:Row[]=[];for(let lo=0;lo<30000;lo+=1000){const res=await query(lo,lo+999);if(res.error)return {rows,error:true};rows.push(...(res.data||[]));if((res.data||[]).length<1000)return {rows,error:false};}return {rows,error:true};
  }
- const laborRevenue=finite(revenue?.labor),materialRevenue=finite(revenue?.material),otherRevenue=finite(revenue?.other);
- const revenueTotal=laborRevenue!==null&&materialRevenue!==null&&otherRevenue!==null?laborRevenue+materialRevenue+otherRevenue:null;
- const complete=!!selected&&!siteError&&!missingRates&&!missingPrices&&!missingQuantities&&!missingPlans&&hoursBy.size>0;
- const profit=complete&&revenueTotal!==null?revenueTotal-laborKnown-materialKnown-direct:null;
+ let allHours:Row[]=[],allSiteMaterial:Row[]=[],allRooms:Row[]=[],allRoomMaterial:Row[]=[],loadError=false;
+ if(tab==="sites"){
+  const [hh,bb,rooms,rm]=await Promise.all([
+   paged((lo,hi)=>db.from("baustelle_hours").select("id,baustelle_id,worker_id,radnik,sati,ukupno_sati,tip_unosa").gte("datum",from).lt("datum",to).order("id").range(lo,hi)),
+   paged((lo,hi)=>db.from("baustelle_material").select("id,baustelle_id,material_id,materijal,kolicina,jedinica,custom_naziv,custom_jedinica").gte("created_at",from).lt("created_at",to).order("id").range(lo,hi)),
+   paged((lo,hi)=>db.from("prostorije").select("id,baustelle_id").order("id").range(lo,hi)),
+   paged((lo,hi)=>db.from("room_material").select("id,room_id,material_id,kolicina,custom_naziv,custom_jedinica").gte("created_at",from).lt("created_at",to).order("id").range(lo,hi))
+  ]);allHours=hh.rows;allSiteMaterial=bb.rows;allRooms=rooms.rows;allRoomMaterial=rm.rows;loadError=hh.error||bb.error||rooms.error||rm.error;
+ }
+ const roomToSite=new Map(allRooms.map(r=>[String(r.id),String(r.baustelle_id)]));
+ function summarize(id:string){
+  let laborKnown=0,materialKnown=0,siteHours=0,missingRates=0,missingPrices=0,missingQuantities=0;
+  const used:Row[]=[],hoursBy=new Map<string,number>();
+  const revenue=revenues.find(r=>r.data.site===id)?.data;
+  const direct=expenses.filter(r=>r.data.scope==="site"&&r.data.site===id).reduce((s,r)=>s+annual(r.data),0);
+  for(const h of allHours.filter(r=>String(r.baustelle_id)===id)){
+   if(norm(h.tip_unosa)&&norm(h.tip_unosa)!=="rad")continue;const q=finite(h.ukupno_sati??h.sati);if(q===null){missingQuantities++;continue;}
+   const wid=h.worker_id?String(h.worker_id):"name:"+String(h.radnik);hoursBy.set(wid,(hoursBy.get(wid)||0)+q);siteHours+=q;
+  }
+  for(const [wid,h] of hoursBy){const r=rates.find(r=>r.id===wid);if(r?.rate!=null)laborKnown+=h*r.rate;else missingRates++;}
+  const rows=[...allSiteMaterial.filter(r=>String(r.baustelle_id)===id).map(r=>({...r,entry:"site:"+r.id})),...allRoomMaterial.filter(r=>roomToSite.get(String(r.room_id))===id).map(r=>({...r,entry:"room:"+r.id}))] as Row[];
+  for(const r of rows){
+   const cat=catalog.find(c=>String(c.id)===String(r.material_id));const n=String(r.custom_naziv||cat?.naziv||r.materijal||"Nepoznat materijal"),u=String(r.custom_jedinica||r.jedinica||cat?.jedinica||"");const q=finite(r.kolicina);
+   const p=prices.find(p=>!p.data.entry&&unit(p.data.unit)===unit(u)&&(p.data.material?String(p.data.material)===String(r.material_id):norm(p.data.name)===norm(n)));
+   const override=prices.find(p=>p.data.entry===r.entry&&p.data.site===id);
+   const price=p?finite(p.data.price):null,total=override?finite(override.data.price):null;
+   if(q===null&&total===null)missingQuantities++;if(price===null&&total===null)missingPrices++;
+   const cost=total!==null?total:q===null||price===null?null:q*price;
+   if(cost!==null)materialKnown+=cost;used.push({n,u,q,price,cost,entry:r.entry,material:r.material_id?String(r.material_id):"",total});
+  }
+  const laborRevenue=finite(revenue?.labor),materialRevenue=finite(revenue?.material),otherRevenue=finite(revenue?.other);
+  const splitTotal=laborRevenue!==null&&materialRevenue!==null&&otherRevenue!==null?laborRevenue+materialRevenue+otherRevenue:null;
+  const invoiceNet=finite(revenue?.invoiceTotal),revenueTotal=invoiceNet??splitTotal;
+  const splitOK=splitTotal!==null&&(invoiceNet===null||Math.abs(splitTotal-invoiceNet)<0.005);
+  const complete=!loadError&&!missingRates&&!missingPrices&&!missingQuantities&&!missingPlans&&hoursBy.size>0;
+  const profit=complete&&revenueTotal!==null?revenueTotal-laborKnown-materialKnown-direct:null;
+  const laborMargin=splitOK&&!loadError&&!missingRates&&!missingPlans&&hoursBy.size>0&&laborRevenue!==null?laborRevenue-laborKnown:null;
+  const materialMargin=splitOK&&!loadError&&!missingPrices&&!missingQuantities&&materialRevenue!==null?materialRevenue-materialKnown:null;
+  return {laborKnown,materialKnown,siteHours,missingRates,missingPrices,missingQuantities,used,hoursBy,revenue,direct,invoiceNet,revenueTotal,splitOK,complete,profit,laborMargin,materialMargin};
+ }
+ const summaries=tab==="sites"?sites.map(s=>({s,m:summarize(String(s.id))})):[];
+ const m=selected?summaries.find(s=>String(s.s.id)===site)!.m:summarize("");
+ const {laborKnown,materialKnown,siteHours,missingRates,missingPrices,missingQuantities,used,hoursBy,revenue,direct,invoiceNet,revenueTotal,complete,profit}=m;
+ const siteError=loadError;
+ let invoices:Row[]=[];
+ if(selected){const inv=await db.from("invoice_review_requests").select("id,invoice_name,result,approved_at,invoice_path").eq("baustelle_id",Number(site)).eq("status","approved").order("approved_at",{ascending:false}).limit(1000);
+  if(!inv.error)invoices=(inv.data||[]).filter(r=>r.invoice_path&&finite(r.result?.financial?.invoice_cents)!==null&&r.result?.financial?.invoice_evidence);
+ }
+ const href=(t:string,id="")=>"/ekonomija?year="+year+"&tab="+t+(id?"&site="+encodeURIComponent(id):"");
  const aiContext={year,annualCompanyCosts:totalExpenses,generalCosts:general,configuredWorkers:plans.length,missingPlans,plannedProductiveHours:totalHours,overheadPerHour:overhead,warnings,site:selected?{hours:siteHours,knownLaborCost:laborKnown,knownMaterialCost:materialKnown,directCosts:direct,missingRates,missingPrices,missingQuantities,manualNetRevenue:revenueTotal,latestApprovedInvoiceNet:invoiceNet,provisionalProfit:profit,complete}:null};
  async function askAI(_previous:string,f:FormData){
   "use server";
@@ -124,25 +168,31 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  }
  return <main style={{minHeight:"100dvh",background:"#000",color:"#fff",padding:16,maxWidth:1400,margin:"auto"}}>
  <Link href="/dashboard" style={{color:"#60a5fa"}}>← Dashboard</Link><h1 style={{color:"#ff7900",fontSize:26}}>Ekonomija / Wirtschaft</h1>
- <form style={formStyle}><Label name="Godina"><input name="year" type="number" defaultValue={year} min={2000} max={2100} style={field}/></Label><Label name="Gradilište"><select name="site" defaultValue={site} style={field}><option value="">Odaberi gradilište</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}</option>)}</select></Label><button style={btn}>Prikaži</button></form>
- <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,marginBottom:14}}>{[["Evidentirani godišnji troškovi",money(totalExpenses)],["Opći troškovi firme",money(general)],["Planirani produktivni sati",num(totalHours)+" h"],["Opći trošak po satu",money(overhead)]].map(([k,v])=><div key={k} style={{...panel,marginBottom:0}}><small style={{color:"#aaa"}}>{k}</small><div style={{fontSize:23,marginTop:8}}>{v}</div></div>)}</div>
+ <nav style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,margin:"14px 0"}}>{[["sites","Gradilišta / Baustellen"],["workers","Radnički troškovi"],["fixed","Stalni troškovi firme"]].map(([key,label])=><Link key={key} href={href(key)} style={{...btn,background:tab===key||key==="sites"&&tab==="prices"?"#d97706":"#202020",border:"1px solid #444",textDecoration:"none",textAlign:"center",fontWeight:600,padding:14}}>{label}</Link>)}</nav>
+ <form style={formStyle}><input type="hidden" name="tab" value={tab}/>{site&&<input type="hidden" name="site" value={site}/>}<Label name="Godina obračuna"><input name="year" type="number" defaultValue={year} min={2000} max={2100} style={{...field,width:95}}/></Label><button style={btn}>Prikaži</button>{(tab==="sites"||tab==="prices")&&<Link href={href(tab==="prices"?"sites":"prices")} style={{...btn,textDecoration:"none",background:"#333"}}>{tab==="prices"?"← Gradilišta":"Cjenik materijala – Steffi"}</Link>}</form>
+ {tab!=="sites"&&tab!=="prices"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,marginBottom:14}}>{[["Evidentirani godišnji troškovi",money(totalExpenses)],["Opći troškovi firme",money(general)],["Planirani produktivni sati",num(totalHours)+" h"],["Opći trošak po satu",money(overhead)]].map(([k,v])=><div key={k} style={{...panel,marginBottom:0}}><small style={{color:"#aaa"}}>{k}</small><div style={{fontSize:23,marginTop:8}}>{v}</div></div>)}</div>}
  {warnings.map(w=><p key={w} style={{color:"#fbbf24",fontSize:13}}>{w}</p>)}
- <section style={panel}><h2>1. Troškovi firme / Firmenkosten</h2><p style={{color:"#aaa"}}>Unosi su godišnji plan troškova (mjesečni × 12). Plate radnika unesite samo u jednom dijelu, da se ne računaju dvaput.</p>
- <form action={save} style={formStyle}><Hidden year={year} kind="expense"/><Label name="Kategorija"><select name="category" style={field}>{categories.map(c=><option key={c}>{c}</option>)}</select></Label><Label name="Opis"><input name="name" required style={field}/></Label><Label name="Iznos EUR"><input name="amount" type="number" min="0" step="0.01" required style={field}/></Label><Label name="Period"><select name="frequency" style={field}><option value="monthly">Mjesečno</option><option value="annual">Godišnje</option><option value="once">Jednokratno</option></select></Label><Label name="Raspodjela"><select name="scope" style={field}><option value="general">Firma – opći</option><option value="workers">Radnici – jednaki udjeli</option><option value="site">Gradilište</option></select></Label><Label name="Radnici (više odabira)"><select name="workers" multiple size={3} style={field}>{workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></Label><Label name="Gradilište"><select name="site" style={field}><option value="">—</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}</option>)}</select></Label><label><input type="checkbox" name="estimated"/> Procjena</label><button style={btn}>+ Dodaj trošak</button></form>
- <Table heads={["Kategorija","Opis","Raspodjela","Godišnje","Status",""]}>{expenses.map(r=><tr key={r.id}><Cell>{r.data.category}</Cell><Cell>{r.data.name}</Cell><Cell>{r.data.scope==="workers"?r.data.workers.map(name).join(", "):r.data.scope==="site"?siteName(r.data.site):"Firma"}</Cell><Cell>{money(annual(r.data))}</Cell><Cell>{r.data.estimated?"Procjena":"Uneseno"}</Cell><Cell><Delete id={r.id}/></Cell></tr>)}</Table>{!expenses.length&&<p>Još nema troškova.</p>}</section>
- <section style={panel}><h2>2. Trošak radnika / Personalkosten</h2><p style={{color:"#aaa"}}>Godišnji trošak poslodavca + dodijeljeni troškovi + udio općih troškova, podijeljeno planiranim produktivnim satima. Ponovni unos zamjenjuje prikaz prethodnog plana.</p>
- <form action={save} style={formStyle}><Hidden year={year} kind="worker"/><Label name="Radnik"><select name="worker" required style={field}><option value="">—</option>{workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></Label><Label name="Godišnji trošak poslodavca (€)"><input name="cost" type="number" min="0" step="0.01" required style={field}/></Label><Label name="Produktivni sati godišnje"><input name="hours" type="number" min="1" max="8760" step="0.01" required style={field}/></Label><button style={btn}>Spremi obračun</button></form>
- <Table heads={["Radnik","Osnovni trošak","Dodijeljeni trošak","Sati","Puni trošak/h (plan)"]}>{rates.map(r=><tr key={r.id}><Cell>{name(r.id)}</Cell><Cell>{money(r.base)}</Cell><Cell>{money(r.assigned)}</Cell><Cell>{num(r.hours)}</Cell><Cell>{money(r.rate)}</Cell></tr>)}</Table></section>
- <section style={panel}><h2>3. Cjenik materijala / Materialpreise</h2><p style={{color:"#aaa"}}>Steffi unosi stvarnu neto nabavnu cijenu za jedinicu iz evidencije. Ako cijena nedostaje, ne računamo je kao nulu. Ponovni unos iste jedinice ažurira prikaz godišnjeg cjenika.</p>
+ {tab==="fixed"&&<section style={panel}><h2>Stalni troškovi firme / Firmenkosten</h2><p style={{color:"#aaa"}}>Unosi su godišnji plan troškova (mjesečni × 12). Plate radnika unesite samo u jednom dijelu, da se ne računaju dvaput.</p>
+ <h3>Vozila firme</h3><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:8,marginBottom:16}}>{cars.map(car=><div key={car.id} style={{...panel,marginBottom:0}}><strong>{car.name} {car.plate}</strong><p>Godišnji trošak: {money(expenses.filter(e=>String(e.data.car)===String(car.id)).reduce((sum,e)=>sum+annual(e.data),0))}</p><small>Gorivo: {money(expenses.filter(e=>String(e.data.car)===String(car.id)&&e.data.category==="Gorivo").reduce((sum,e)=>sum+annual(e.data),0))}</small></div>)}</div><h3>Dodaj trošak</h3><form action={save} style={formStyle}><Hidden year={year} kind="expense"/><Label name="Kategorija"><select name="category" style={field}>{categories.map(c=><option key={c}>{c}</option>)}</select></Label><Label name="Opis"><input name="name" required style={field}/></Label><Label name="Iznos EUR"><input name="amount" type="number" min="0" step="0.01" required style={field}/></Label><Label name="Period"><select name="frequency" style={field}><option value="monthly">Mjesečno</option><option value="annual">Godišnje</option><option value="once">Jednokratno</option></select></Label><Label name="Raspodjela"><select name="scope" style={field}><option value="general">Firma – opći</option><option value="workers">Radnici – jednaki udjeli</option><option value="site">Gradilište</option></select></Label><Label name="Radnici (više odabira)"><select name="workers" multiple size={3} style={field}>{workers.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></Label><Label name="Gradilište"><select name="site" style={field}><option value="">—</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}</option>)}</select></Label><Label name="Vozilo (gorivo, najam, servis)"><select name="car" style={field}><option value="">—</option>{cars.map(car=><option key={car.id} value={car.id}>{car.name} {car.plate}</option>)}</select></Label><label><input type="checkbox" name="estimated"/> Procjena</label><button style={btn}>+ Dodaj trošak</button></form>
+ <Table heads={["Kategorija","Opis","Vozilo","Raspodjela","Godišnje","Status",""]}>{expenses.map(r=><tr key={r.id}><Cell>{r.data.category}</Cell><Cell>{r.data.name}</Cell><Cell>{cars.find(car=>String(car.id)===String(r.data.car))?.name||"—"}</Cell><Cell>{r.data.scope==="workers"?r.data.workers.map(name).join(", "):r.data.scope==="site"?siteName(r.data.site):"Firma"}</Cell><Cell>{money(annual(r.data))}</Cell><Cell>{r.data.estimated?"Procjena":"Uneseno"}</Cell><Cell><Delete id={r.id}/></Cell></tr>)}</Table>{!expenses.length&&<p>Još nema troškova.</p>}</section>}
+ {tab==="workers"&&<section style={panel}><h2>Radnički troškovi / Personalkosten</h2><p style={{color:"#aaa"}}>Svaki radnik ima svoj obračun. Godišnji trošak poslodavca, dodijeljeni troškovi i udio općih troškova računaju se odvojeno.</p>
+ <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:10}}>{workers.filter(w=>norm(w.role)==="worker"&&(w.active!==false||plans.some(p=>p.data.worker===String(w.id)))).map(w=>{const rate=rates.find(r=>r.id===String(w.id));return <div key={w.id} style={{...panel,marginBottom:0,background:"#0b0b0b"}}><h3>{w.name} {w.active===false?"(neaktivan)":""}</h3><p style={{fontSize:20,color:rate?"#fff":"#fbbf24"}}>{rate?money(rate.rate)+"/h":"Nije obračunat"}</p><p>Dodijeljeni troškovi: {money(rate?.assigned??null)}</p><form action={save} style={formStyle}><Hidden year={year} kind="worker"/><input type="hidden" name="worker" value={w.id}/><Label name="Godišnji trošak poslodavca (€)"><input name="cost" type="number" min="0" step="0.01" required defaultValue={rate?.base??""} style={field}/></Label><Label name="Produktivni sati godišnje"><input name="hours" type="number" min="1" max="8760" step="0.01" required defaultValue={rate?.hours??""} style={field}/></Label><button style={btn}>Spremi obračun</button></form></div>;})}</div></section>}
+ {tab==="prices"&&<section style={panel}><h2>Cjenik materijala / Materialpreise</h2><p style={{color:"#aaa"}}>Steffi unosi stvarnu neto nabavnu cijenu za jedinicu iz evidencije. Ako cijena nedostaje, ne računamo je kao nulu. Ponovni unos iste jedinice ažurira prikaz godišnjeg cjenika.</p>
  <form action={save} style={formStyle}><Hidden year={year} kind="price"/><Label name="Artikl iz kataloga"><select name="material" style={field}><option value="">Slobodni artikl</option>{catalog.map(c=><option key={c.id} value={c.id}>{c.naziv} ({c.jedinica})</option>)}</select></Label><Label name="Naziv slobodnog artikla"><input name="name" style={field}/></Label><Label name="Jedinica"><input name="unit" placeholder="Stk., Sack, kg..." required style={field}/></Label><Label name="Neto EUR / jedinica"><input name="price" type="number" min="0" step="0.0001" required style={field}/></Label><button style={btn}>Spremi cijenu</button></form>
- <Table heads={["Artikl","Jedinica","Neto cijena"]}>{prices.map(r=><tr key={r.id}><Cell>{catalog.find(c=>String(c.id)===r.data.material)?.naziv||r.data.name||r.data.material}</Cell><Cell>{r.data.unit}</Cell><Cell>{num(r.data.price)} €</Cell></tr>)}</Table></section>
- <section style={panel}><h2>4. Ekonomija gradilišta / Baustellenwirtschaftlichkeit</h2>{!selected?<p>Odaberite gradilište na vrhu stranice.</p>:<><h3>{selected.naziv}</h3><p style={{color:"#aaa"}}>Godišnji radni sati i evidentirani materijal; stare zbirne stavke materijala možda ne prikazuju tačan datum svakog dodatka. Obračun je privremen, ne knjigovodstveni rezultat.</p>
- <form action={save} style={formStyle}><Hidden year={year} kind="site"/><input type="hidden" name="site" value={site}/><Label name="Neto prihod radovi (€)"><input name="labor" type="number" step="0.01" min="0" defaultValue={revenue?.labor??""} style={field}/></Label><Label name="Neto prihod materijal (€)"><input name="material" type="number" step="0.01" min="0" defaultValue={revenue?.material??""} style={field}/></Label><Label name="Ostali neto prihod (€)"><input name="other" type="number" step="0.01" min="0" defaultValue={revenue?.other??""} style={field}/></Label><button style={btn}>Spremi prihode</button></form>
- <p>Zadnji odobreni račun u odabranoj godini (informativno): {money(invoiceNet)}. <Link href={"/rechnungspruefung?site="+site} style={{color:"#60a5fa"}}>Rechnungsprüfung</Link></p>
- <Table heads={["Stavka","Vrijednost"]}><tr><Cell>Radni sati</Cell><Cell>{num(siteHours)} h</Cell></tr><tr><Cell>Poznati trošak radnika (plan)</Cell><Cell>{money(laborKnown)} {missingRates?"(nepotpuno)":""}</Cell></tr><tr><Cell>Poznati trošak materijala</Cell><Cell>{money(materialKnown)} {missingPrices?"(nepotpuno)":""}</Cell></tr><tr><Cell>Direktni ostali troškovi</Cell><Cell>{money(direct)}</Cell></tr><tr><Cell>Uneseni neto prihod</Cell><Cell>{money(revenueTotal)}</Cell></tr><tr><Cell>Razlika na radu (privremeno)</Cell><Cell>{missingRates||missingPlans||siteError||missingQuantities||laborRevenue===null||!hoursBy.size?"—":money(laborRevenue-laborKnown)}</Cell></tr><tr><Cell>Razlika na materijalu (privremeno)</Cell><Cell>{missingPrices||missingQuantities||siteError||materialRevenue===null?"—":money(materialRevenue-materialKnown)}</Cell></tr><tr><Cell>Procijenjeni rezultat</Cell><Cell>{money(profit)}</Cell></tr></Table>
- {(missingRates>0||missingPrices>0||missingQuantities>0||siteError)&&<p style={{color:"#fbbf24"}}>Nedostaju cijene za {missingPrices} stavki, satnice za {missingRates} radnika, količine za {missingQuantities} stavki. {siteError?"Podaci nisu potpuno učitani.":""}</p>}
- <h3>Radni sati po radniku</h3><Table heads={["Radnik","Sati","Trošak/h"]}>{[...hoursBy].map(([id,h])=><tr key={id}><Cell>{id.startsWith("name:")?id.slice(5):name(id)}</Cell><Cell>{num(h)}</Cell><Cell>{money(rates.find(r=>r.id===id)?.rate??null)}</Cell></tr>)}</Table>
- <h3>Evidentirani materijal</h3><Table heads={["Artikl","Količina","Nabavna cijena","Trošak"]}>{used.map((r,i)=><tr key={i}><Cell>{r.n}</Cell><Cell>{r.q===null?"—":num(r.q)} {r.u}</Cell><Cell>{r.price===null?<span style={{color:"#fbbf24"}}>Nedostaje</span>:money(r.price)}</Cell><Cell>{money(r.cost)}</Cell></tr>)}</Table></>}</section>
- <EconomyAI action={askAI}/>
+ <Table heads={["Artikl","Jedinica","Neto cijena"]}>{prices.filter(r=>!r.data.entry).map(r=><tr key={r.id}><Cell>{catalog.find(c=>String(c.id)===r.data.material)?.naziv||r.data.name||r.data.material}</Cell><Cell>{r.data.unit}</Cell><Cell>{num(r.data.price)} €</Cell></tr>)}</Table></section>}
+ {tab==="sites"&&<section style={panel}><h2>Gradilišta / Baustellen</h2>{!selected?<><p style={{color:"#aaa"}}>Od najstarijeg prema najnovijem. Prikaz za {year}. Kliknite na gradilište za detaljan obračun.</p>{siteError&&<p style={{color:"#fbbf24"}}>Podaci nisu učitani u cijelosti.</p>}
+ <Table heads={["Gradilište","Neto naplaćeno","Radnici","Materijal","Ostali troškovi","Ostalo od rada","Ostalo od materijala","Rezultat","Nedostaje"]}>{summaries.map(({s,m})=><tr key={s.id}><Cell><Link href={href("sites",String(s.id))} style={{color:"#60a5fa",fontWeight:600}}>{s.naziv}</Link><div style={{color:"#888",fontSize:11}}>{String(s.created_at||"").slice(0,10)}</div></Cell><Cell>{money(m.revenueTotal)}</Cell><Cell>{m.hoursBy.size?money(m.laborKnown):"—"}{m.missingRates?" *":""}</Cell><Cell>{m.used.length?money(m.materialKnown):"—"}{m.missingPrices?" *":""}</Cell><Cell>{money(m.direct)}</Cell><Cell>{money(m.laborMargin)}</Cell><Cell>{money(m.materialMargin)}</Cell><Cell><strong style={{color:m.profit===null?"#aaa":m.profit>=0?"#4ade80":"#f87171"}}>{money(m.profit)}</strong></Cell><Cell><span style={{color:"#fbbf24"}}>{[!m.revenueTotal&&m.revenueTotal!==0?"račun":null,m.missingRates?m.missingRates+" satnica":null,m.missingPrices?m.missingPrices+" cijena":null,m.missingQuantities?"količina":null].filter(Boolean).join(", ")||"—"}</span></Cell></tr>)}</Table><p style={{fontSize:12,color:"#aaa"}}>* Djelimičan trošak; — znači nedostaju podaci. Rezultat je planirani obračun, ne potvrda knjigovodstva.</p></>:<>
+ <Link href={href("sites")} style={{color:"#60a5fa"}}>← Sva gradilišta</Link><h3 style={{fontSize:22}}>{selected.naziv}</h3>
+ <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:8}}>{[["Neto naplaćeno",money(revenueTotal)],["Radnici (poznato)",money(laborKnown)],["Materijal (poznato)",money(materialKnown)],["Ostalo od rada",money(m.laborMargin)],["Ostalo od materijala",money(m.materialMargin)],["Rezultat",money(profit)]].map(([k,v])=><div key={k} style={{...panel,background:"#080808"}}><small>{k}</small><div style={{fontSize:22,marginTop:8}}>{v}</div></div>)}</div>
+ <h3>Račun / Rechnungsprüfung</h3>
+ <form action={save} style={formStyle}><Hidden year={year} kind="site"/><input type="hidden" name="site" value={site}/><Label name="Odobreni račun – neto iznos"><select name="invoice" style={field} defaultValue={revenue?.invoiceId||""}><option value="">Ručni unos (bez računa)</option>{revenue?.invoiceId&&!invoices.some(i=>i.id===revenue.invoiceId)&&<option value={revenue.invoiceId} disabled>{revenue.invoiceName} – sačuvani iznos</option>}{invoices.map(i=><option key={i.id} value={i.id}>{i.invoice_name} | {money(Number(i.result.financial.invoice_cents)/100)} | {String(i.approved_at||"").slice(0,10)}</option>)}</select></Label><Label name="Neto prihod radovi (€)"><input name="labor" type="number" step="0.01" min="0" defaultValue={revenue?.labor??""} style={field}/></Label><Label name="Neto prihod materijal (€)"><input name="material" type="number" step="0.01" min="0" defaultValue={revenue?.material??""} style={field}/></Label><Label name="Ostali neto prihod (€)"><input name="other" type="number" step="0.01" min="0" defaultValue={revenue?.other??""} style={field}/></Label><button style={btn}>Preuzmi / spremi račun</button></form>
+ <p style={{color:"#aaa"}}>{revenue?.invoiceId?"Sačuvani račun: "+revenue.invoiceName+" · "+money(invoiceNet):"Još nije preuzet račun."} <Link href={"/rechnungspruefung?site="+site} style={{color:"#60a5fa"}}>Rechnungsprüfung</Link></p>
+ {!m.splitOK&&<p style={{color:"#fbbf24"}}>Za razliku rada i materijala unesite podjelu neto prihoda. Zbir mora odgovarati sačuvanom računu.</p>}
+ <p style={{color:"#aaa"}}>Radni sati: {num(siteHours)} h · Direktni ostali troškovi: {money(direct)}. Godišnji pregled; zbirni materijal možda ne sadrži datum svakog dodatka.</p>
+ {(missingRates>0||missingPrices>0||missingQuantities>0||siteError)&&<p style={{color:"#fbbf24"}}>Nedostaju: {missingPrices} cijena, {missingRates} satnica, {missingQuantities} količina. {siteError?"Podaci nisu potpuno učitani.":""}</p>}
+ <h3>Radni sati po radniku</h3><Table heads={["Radnik","Sati","Trošak/h","Ukupno"]}>{[...hoursBy].map(([id,h])=>{const rate=rates.find(r=>r.id===id)?.rate??null;return <tr key={id}><Cell>{id.startsWith("name:")?id.slice(5):name(id)}</Cell><Cell>{num(h)}</Cell><Cell>{money(rate)}</Cell><Cell>{money(rate===null?null:rate*h)}</Cell></tr>;})}</Table>
+ <h3>Materijal – dopuna cijena</h3><Table heads={["Artikl","Količina","Nabavna cijena/jed.","Ukupno","Unos cijene"]}>{[...used].sort((a,b)=>Number(a.cost!==null)-Number(b.cost!==null)).map((r,i)=><tr key={r.entry||i}><Cell>{r.n}</Cell><Cell>{r.q===null?"—":num(r.q)} {r.u}</Cell><Cell>{r.price===null?"—":money(r.price)}</Cell><Cell>{r.cost===null?<span style={{color:"#fbbf24"}}>Nedostaje</span>:money(r.cost)}{r.total!==null?" (ručno)":""}</Cell><Cell><details open={r.cost===null}><summary style={{cursor:"pointer",color:"#60a5fa"}}>{r.cost===null?"Dodaj cijenu":"Promijeni cijenu"}</summary><form action={save} style={{...formStyle,marginTop:6,marginBottom:4}}><Hidden year={year} kind="price"/><input type="hidden" name="material" value={r.material}/><input type="hidden" name="name" value={r.n}/><input type="hidden" name="unit" value={r.u||"Stk."}/><input name="price" aria-label="Neto cijena po jedinici" placeholder="EUR/jed." type="number" min="0" step="0.0001" required style={{...field,width:100}}/><button style={btn}>U cjenik</button></form><form action={save} style={formStyle}><Hidden year={year} kind="price"/><input type="hidden" name="site" value={site}/><input type="hidden" name="entry" value={r.entry}/><input type="hidden" name="name" value={r.n}/><input type="hidden" name="unit" value={r.u||"Stk."}/><input name="price" aria-label="Ukupni trošak stavke" placeholder="Ukupno EUR" type="number" min="0" step="0.01" required style={{...field,width:100}}/><button style={{...btn,background:"#444"}}>Ukupno za stavku</button></form></details></Cell></tr>)}</Table>
+ </>}</section>}
+ {tab!=="prices"&&<EconomyAI action={askAI}/>}
  </main>;
 }
