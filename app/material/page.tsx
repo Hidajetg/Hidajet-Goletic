@@ -956,7 +956,7 @@ export default function AdminMaterialPage() {
 
     for (const row of allUsedRows) {
       const name = getNameFromUsedMaterial(row);
-      const unit = getUnitFromUsedMaterial(row);
+      const unit = displayUnit(getUnitFromUsedMaterial(row));
       const groupName = getGroupFromUsedMaterial(row);
       const quantity = parseNumber(
         row?.kolicina ?? row?.quantity ?? row?.menge ?? row?.amount ?? row?.qty ?? row?.verbrauch ?? 0
