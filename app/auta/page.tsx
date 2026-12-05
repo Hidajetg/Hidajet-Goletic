@@ -331,15 +331,8 @@ export default function AutaPage() {
       setIsAdmin(data.isAdmin===true);setWorkerName(data.workerName);
       setCars(data.cars||[]);setActiveAssignments(data.activeAssignments||[]);setGarageError(false);
       if(!data.isAdmin){setHistory([]);setDamages([]);return;}
+      setHistory(data.history||[]);
     } catch {setFuelReady(false);setVerifiedFuelAdmin(false);setIsAdmin(false);setCars([]);setActiveAssignments([]);setGarageError(true);return;}
-    const historyRes = await supabase
-      .from("car_assignments")
-      .select("*, cars(*)")
-      .order("check_in_at", { ascending: false })
-      .limit(200);
-
-    if (!historyRes.error) setHistory(historyRes.data || []);
-
     const damageRes = await supabase
       .from("car_damages")
       .select("*, cars(*)")
@@ -351,63 +344,15 @@ export default function AutaPage() {
   const myActiveCar = activeAssignments.find((a) => String(a.worker_name).trim().toLowerCase() === workerName.trim().toLowerCase());
   const takenCarIds = activeAssignments.map((a) => a.car_id);
   const freeCars = cars.filter((car) => !takenCarIds.includes(car.id));
-  const allowedDamageCars=isAdmin?cars:cars.filter(car=>String(car.id)===String(myActiveCar?.car_id));
+  const allowedDamageCars=cars;
 
-  async function takeCar(carId: number) {
-    if (!workerName) {
-      alert(t.notLoggedIn);
-      return;
-    }
-
-    if (myActiveCar) {
-      alert(t.alreadyHaveCar);
-      return;
-    }
-
-    const activeCheck = await supabase
-      .from("car_assignments")
-      .select("*")
-      .eq("car_id", carId)
-      .eq("is_active", true);
-
-    if ((activeCheck.data || []).length > 0) {
-      alert(t.alreadyTaken);
-      loadData();
-      return;
-    }
-
-    const { error } = await supabase.from("car_assignments").insert({
-      car_id: carId,
-      worker_name: workerName,
-      assignment_date: today(),
-      check_in_at: new Date().toISOString(),
-      is_active: true,
-    });
-
-    if (error) {
-      alert(t.alreadyTaken + "\n\n" + error.message);
-      return;
-    }
-
-    setSelectedCarId("");
-    loadData();
+  async function takeCar(carId:number) {
+    if(!workerName){alert(t.notLoggedIn);return;}
+    if(myActiveCar){alert(t.alreadyHaveCar);return;}
+    try{const r=await fetch("/api/vehicle-fuel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"take",carId})});if(!r.ok){const j=await r.json();alert(j.error==="alreadyHaveCar"?t.alreadyHaveCar:j.error==="alreadyTaken"?t.alreadyTaken:ft.error);}else setSelectedCarId("");}catch{alert(ft.error);}finally{void loadData();}
   }
-
-  async function returnCar(assignmentId: number) {
-    const { error } = await supabase
-      .from("car_assignments")
-      .update({
-        check_out_at: new Date().toISOString(),
-        is_active: false,
-      })
-      .eq("id", assignmentId);
-
-    if (error) {
-      alert("Fehler: " + error.message);
-      return;
-    }
-
-    loadData();
+  async function returnCar(assignmentId:number) {
+    try{const r=await fetch("/api/vehicle-fuel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"return",assignmentId})});if(!r.ok)alert(ft.error);}catch{alert(ft.error);}finally{void loadData();}
   }
 
   async function saveCar() {
