@@ -1174,6 +1174,7 @@ export default function AdminMaterialPage() {
         >
           Neues Material hinzufügen
         </button>
+        <Link href="/material/preise" style={{...tabButtonStyle,textDecoration:"none",display:"inline-flex",alignItems:"center",justifyContent:"center"}}>Einkauf &amp; Verkauf – Preise</Link>
       </div>
 
       {tab === "overview" && (
