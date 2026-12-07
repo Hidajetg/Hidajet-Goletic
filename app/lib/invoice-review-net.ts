@@ -47,8 +47,10 @@ export function computeInvoiceNet(result:any,hasInvoice:boolean){
  const expected=complete?safe(known):null;
  const offerCents=typeof source.offer_evidence==="string"&&source.offer_evidence.trim()?safe(offer):null;
  const invoiceCents=hasInvoice&&typeof source.invoice_evidence==="string"&&source.invoice_evidence.trim()?safe(invoice):null;
+ const materialSubtotal=(value:unknown,evidence:unknown,total:number|null)=>{const a=amount(value);return typeof evidence==="string"&&evidence.trim()&&total!==null&&a!==null&&a>=0&&a<=total?a:null;};
+ const offerMaterialCents=materialSubtotal(source.offer_material_net,source.offer_material_evidence,offerCents),invoiceMaterialCents=hasInvoice?materialSubtotal(source.invoice_material_net,source.invoice_material_evidence,invoiceCents):null;
  const reference=hasInvoice?invoiceCents:offerCents;
  const difference=expected!==null&&reference!==null?safe(BigInt(reference)-BigInt(expected)):null;
  const openPositions=Array.isArray(result.items)?result.items.filter((i:any)=>i.status!=="ok"&&i.status!=="extra").length:0;
- return {version:1,offer_cents:offerCents,invoice_cents:invoiceCents,expected_cents:expected,known_cents:safe(known),difference_cents:difference,unknown_count:unknown,coverage_complete:source.coverage_complete===true,adjustments_complete:source.adjustments_complete===true,open_positions:openPositions,offer_evidence:String(source.offer_evidence??""),invoice_evidence:String(source.invoice_evidence??""),lines,adjustments};
+ return {version:1,offer_cents:offerCents,invoice_cents:invoiceCents,offer_material_cents:offerMaterialCents,invoice_material_cents:invoiceMaterialCents,offer_material_evidence:offerMaterialCents!==null?String(source.offer_material_evidence):"",invoice_material_evidence:invoiceMaterialCents!==null?String(source.invoice_material_evidence):"",expected_cents:expected,known_cents:safe(known),difference_cents:difference,unknown_count:unknown,coverage_complete:source.coverage_complete===true,adjustments_complete:source.adjustments_complete===true,open_positions:openPositions,offer_evidence:String(source.offer_evidence??""),invoice_evidence:String(source.invoice_evidence??""),lines,adjustments};
 }
