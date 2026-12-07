@@ -212,11 +212,6 @@ export default function RegieberichtPage() {
     generateNextBerichtNr().then((nr) => setBerichtNr(nr));
   }, []);
 
-  function playNotificationSound() {
-    const audio = new Audio("/sounds/notification.mp3");
-    audio.volume = 1;
-    audio.play().catch(() => {});
-  }
 
   async function loadData() {
     const baustelleRes = await supabase
@@ -975,7 +970,6 @@ export default function RegieberichtPage() {
     const childrenOk = await saveChildren(berichtId);
     if (!childrenOk) return;
 
-    playNotificationSound();
 
     await loadBerichte();
     await loadFirstMeta();
