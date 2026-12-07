@@ -336,11 +336,6 @@ export default function SatiPage() {
     saveAppLanguage(next);
   }
 
-  function playNotificationSound() {
-    const audio = new Audio("/sounds/notification.mp3");
-    audio.volume = 1;
-    audio.play().catch(() => {});
-  }
 
   function timeToNumber(time: string) {
     const [h, m] = time.split(":").map(Number);
@@ -569,7 +564,6 @@ export default function SatiPage() {
 
     setSavingHours(false);
     setShowDifferencePrompt(false);
-    playNotificationSound();
     setSavedHourId(inserted?.id ?? null);
     setShowMaterialReminder(Boolean(roomId && inserted?.id));
 
