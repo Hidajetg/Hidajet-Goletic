@@ -19,7 +19,7 @@ const formStyle:CSSProperties={display:"flex",gap:8,flexWrap:"wrap",alignItems:"
 const money=(n:number|null)=>n===null?"—":n.toLocaleString("de-AT",{style:"currency",currency:"EUR"});
 const num=(n:number)=>n.toLocaleString("de-AT",{maximumFractionDigits:2});
 const norm=(s:unknown)=>String(s??"").trim().toLowerCase();
-const unit=(s:unknown)=>{const a=norm(s);return ({"kom":"stk.","stk":"stk.","vreća":"sack","vreca":"sack","rola":"rolle","paket":"paket","m2":"m²","m3":"m³"} as Record<string,string>)[a]||a;};
+const unit=(s:unknown)=>{const a=norm(s);return ({"kom":"stk.","stk":"stk.","stück":"stk.","stük":"stk.","vreća":"sack","vreca":"sack","säcke":"sack","rola":"rolle","paket":"paket","m2":"m²","m3":"m³","lfm":"m"} as Record<string,string>)[a]||a;};
 function finite(x:unknown){if(x===null||x===undefined||String(x).trim()==="")return null;const n=Number(x);return Number.isFinite(n)&&n>=0?n:null;}
 function str(f:FormData,k:string){return String(f.get(k)??"").trim().slice(0,250);}
 function val(f:FormData,k:string){const n=finite(str(f,k));if(n===null||n>1e9)throw new Error("Bitte einen gültigen Betrag eingeben.");return n;}
@@ -72,10 +72,13 @@ async function save(f:FormData){
    if(cents===null||!review.result?.financial?.invoice_evidence)throw new Error("Die Rechnung enthält keinen bestätigten Nettobetrag.");
    invoiceTotal=cents/100;invoiceName=String(review.invoice_name||"Rechnung");invoiceEvidence=String(review.result.financial.invoice_evidence);
   }
-  data={site,invoiceId,invoiceTotal,invoiceName,invoiceEvidence,labor:str(f,"labor")===""?null:val(f,"labor"),material:str(f,"material")===""?null:val(f,"material"),other:str(f,"other")===""?null:val(f,"other")};
+  const material=str(f,"material")===""?null:val(f,"material"),offerMaterial=str(f,"offerMaterial")===""?null:val(f,"offerMaterial"),offerTotal=str(f,"offerTotal")===""?null:val(f,"offerTotal");
+  if(invoiceTotal!==null&&material!==null&&material>invoiceTotal)throw new Error("Materialerlös darf den Rechnungsbetrag nicht überschreiten.");
+  if(offerMaterial!==null&&offerTotal!==null&&offerMaterial>offerTotal)throw new Error("Materialerlös darf die Angebotssumme nicht überschreiten.");
+  data={site,invoiceId,invoiceTotal,invoiceName,invoiceEvidence,labor:str(f,"labor")===""?null:val(f,"labor"),material,other:str(f,"other")===""?null:val(f,"other"),offerMaterial,offerTotal,offerReference:str(f,"offerReference")};
  }else throw new Error("Ungültiger Typ.");
  const {error}=await db.from(table).insert({year,kind,data,created_by:Number(admin.id)});if(error)throw new Error("Speichern fehlgeschlagen.");
- revalidatePath("/ekonomija");
+ revalidatePath("/ekonomija");revalidatePath("/material/preise");
 }
 async function remove(f:FormData){
  "use server";
@@ -90,6 +93,7 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  const admin=await getVerifiedAdmin();if(!admin)redirect("/dashboard");
  const params=await searchParams,year=yearOf(params.year),site=/^\d+$/.test(params.site||"")?String(params.site):"";
  const tab=["sites","workers","fixed","prices","profitability"].includes(params.tab||"")?String(params.tab):"sites";
+ if(tab==="prices")redirect("/material/preise?year="+year);
  const section=["cars","fixed","extra"].includes(params.section||"")?String(params.section):"cars";
  const [rr,ww,ss,mm,cc]=await Promise.all([
   db.from(table).select("id,kind,data").eq("year",year).order("id",{ascending:false}).limit(1000),
@@ -148,7 +152,9 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  const sectionCategories=section==="cars"?carCategories.filter(c=>c!=="Gorivo"):section==="fixed"?fixedCategories:categories.filter(c=>!fixedCategories.includes(c)&&!carCategories.includes(c)&&c!=="Plate i doprinosi radnika");
 
  function latest(kind:string,key:(d:Row)=>string){const map=new Map<string,Row>();for(const r of records.filter(r=>r.kind===kind)){const k=key(r.data);if(!map.has(k))map.set(k,r);}return [...map.values()];}
- const plans=latest("worker",d=>d.worker),prices=latest("price",d=>d.entry?d.site+"|"+d.entry:(d.material?"id:"+d.material:"name:"+norm(d.name))+"|"+unit(d.unit)),revenues=latest("site",d=>d.site);
+ const priceKey=(d:Row)=>d.entry?d.site+"|"+d.entry:(d.material?"id:"+d.material:"name:"+norm(d.name))+"|"+unit(d.unit);
+ const plans=latest("worker",d=>d.worker),prices=latest("price",priceKey),sales=latest("sellprice",priceKey).filter(r=>r.data.policy!=="markup"),revenues=latest("site",d=>d.site);
+ const markup=finite(records.find(r=>r.kind==="sellprice"&&r.data.policy==="markup")?.data.markup)??30;
  const general=expenses.filter(r=>r.data.scope==="general").reduce((s,r)=>s+annual(r.data),0)+fuelTotal-allocatedFuel;
  const totalHours=plans.reduce((s,r)=>s+Number(r.data.hours),0);
  const overhead=totalHours>0?general/totalHours:null;
@@ -169,7 +175,7 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   const rows:Row[]=[];for(let lo=0;lo<30000;lo+=1000){const res=await query(lo,lo+999);if(res.error)return {rows,error:true};rows.push(...(res.data||[]));if((res.data||[]).length<1000)return {rows,error:false};}return {rows,error:true};
  }
  let allHours:Row[]=[],allSiteMaterial:Row[]=[],allRooms:Row[]=[],allRoomMaterial:Row[]=[],loadError=false;
- let productivityRows:Row[]=[],productivityError=false;
+ let productivityRows:Row[]=[],productivityError=false,reviewRows:Row[]=[],reviewError=false;
  if(tab==="profitability"){
   const [hh,pp]=await Promise.all([
    paged((lo,hi)=>db.from("baustelle_hours").select("id,baustelle_id,worker_id,radnik,sati,ukupno_sati,tip_unosa,datum").gte("datum",from).lt("datum",to).order("id").range(lo,hi)),
@@ -177,18 +183,31 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   ]);allHours=hh.rows;loadError=hh.error;productivityRows=pp.rows;productivityError=pp.error;
  }
  if(tab==="sites"){
-  const [hh,bb,rooms,rm]=await Promise.all([
+  const [hh,bb,rooms,rm,rv]=await Promise.all([
    paged((lo,hi)=>db.from("baustelle_hours").select("id,baustelle_id,worker_id,radnik,sati,ukupno_sati,tip_unosa").gte("datum",from).lt("datum",to).order("id").range(lo,hi)),
    paged((lo,hi)=>db.from("baustelle_material").select("id,baustelle_id,material_id,materijal,kolicina,jedinica,custom_naziv,custom_jedinica").gte("created_at",from).lt("created_at",to).order("id").range(lo,hi)),
    paged((lo,hi)=>db.from("prostorije").select("id,baustelle_id").order("id").range(lo,hi)),
-   paged((lo,hi)=>db.from("room_material").select("id,room_id,material_id,kolicina,custom_naziv,custom_jedinica").gte("created_at",from).lt("created_at",to).order("id").range(lo,hi))
-  ]);allHours=hh.rows;allSiteMaterial=bb.rows;allRooms=rooms.rows;allRoomMaterial=rm.rows;loadError=hh.error||bb.error||rooms.error||rm.error;
+   paged((lo,hi)=>db.from("room_material").select("id,room_id,material_id,kolicina,custom_naziv,custom_jedinica").gte("created_at",from).lt("created_at",to).order("id").range(lo,hi)),
+   paged((lo,hi)=>db.from("invoice_review_requests").select("id,baustelle_id,status,offer_name,offer_path,invoice_name,invoice_path,result,approved_at,updated_at").in("status",["completed","approved"]).gte("created_at",from).lt("created_at",to).order("updated_at",{ascending:false}).order("id").range(lo,hi))
+  ]);allHours=hh.rows;allSiteMaterial=bb.rows;allRooms=rooms.rows;allRoomMaterial=rm.rows;reviewRows=rv.rows;reviewError=rv.error;loadError=hh.error||bb.error||rooms.error||rm.error;
  }
  const roomToSite=new Map(allRooms.map(r=>[String(r.id),String(r.baustelle_id)]));
  function summarize(id:string){
-  let laborKnown=0,materialKnown=0,siteHours=0,missingRates=0,missingPrices=0,missingQuantities=0;
+  let laborKnown=0,materialKnown=0,siteHours=0,missingRates=0,missingPrices=0,missingQuantities=0,estimatedBuys=0,estimatedSalesKnown=0,missingSales=0;
   const used:Row[]=[],hoursBy=new Map<string,number>();
-  const revenue=revenues.find(r=>r.data.site===id)?.data;
+  const storedRevenue=revenues.find(r=>r.data.site===id)?.data;
+  const reviews=reviewRows.filter(r=>String(r.baustelle_id)===id);
+  const approved=reviews.filter(r=>r.status==="approved"&&r.invoice_path&&finite(r.result?.financial?.invoice_cents)!==null&&r.result?.financial?.invoice_evidence);
+  const invoiceReview=storedRevenue?.invoiceId?approved.find(r=>String(r.id)===String(storedRevenue.invoiceId)):approved.length===1?approved[0]:undefined;
+  const autoInvoice=!storedRevenue?.invoiceId&&invoiceReview;
+  const revenue:Row|undefined=autoInvoice?{...storedRevenue,invoiceId:invoiceReview.id,invoiceTotal:Number(invoiceReview.result.financial.invoice_cents)/100,invoiceName:invoiceReview.invoice_name}:storedRevenue;
+  const offered=reviews.filter(r=>r.offer_path&&finite(r.result?.financial?.offer_cents)!==null&&r.result?.financial?.offer_evidence);
+  const uniqueOffers=new Map<string,Row>();for(const r of offered){const k=String(r.offer_path);if(!uniqueOffers.has(k))uniqueOffers.set(k,r);}
+  const offerReview=invoiceReview?.offer_path&&offered.includes(invoiceReview)?invoiceReview:uniqueOffers.size===1?[...uniqueOffers.values()][0]:undefined;
+  const offerFinancial=offerReview?.result?.financial,invoiceFinancial=invoiceReview?.result?.financial;
+  const manualOfferTotal=finite(storedRevenue?.offerTotal),documentOfferTotal=finite(offerFinancial?.offer_cents);
+  const offerTotal=manualOfferTotal??(documentOfferTotal===null?null:documentOfferTotal/100);
+  const offerSource=manualOfferTotal!==null?(storedRevenue?.offerReference||"Manuell erfasstes Angebot"):offerReview?.offer_name||"";
   const fuelCost=fuelForSite(id);
   const direct=expenses.filter(r=>r.data.scope==="site"&&r.data.site===id).reduce((s,r)=>s+annual(r.data),0)+fuelCost;
   for(const h of allHours.filter(r=>String(r.baustelle_id)===id)){
@@ -199,22 +218,45 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   const rows=[...allSiteMaterial.filter(r=>String(r.baustelle_id)===id).map(r=>({...r,entry:"site:"+r.id})),...allRoomMaterial.filter(r=>roomToSite.get(String(r.room_id))===id).map(r=>({...r,entry:"room:"+r.id}))] as Row[];
   for(const r of rows){
    const cat=catalog.find(c=>String(c.id)===String(r.material_id));const n=String(r.custom_naziv||cat?.naziv||r.materijal||"Unbekanntes Material"),u=String(r.custom_jedinica||r.jedinica||cat?.jedinica||"");const q=finite(r.kolicina);
-   const p=prices.find(p=>!p.data.entry&&unit(p.data.unit)===unit(u)&&(p.data.material?String(p.data.material)===String(r.material_id):norm(p.data.name)===norm(n)));
+   const matchingCatalog=!cat?catalog.filter(c=>norm(c.naziv)===norm(n)):[];
+   const matchedId=cat?String(cat.id):matchingCatalog.length===1?String(matchingCatalog[0].id):"";
+   const matchPrice=(p:Row)=>!p.data.entry&&unit(p.data.unit)===unit(u)&&(p.data.material?String(p.data.material)===matchedId:norm(p.data.name)===norm(n));
+   const p=prices.find(matchPrice),selling=sales.find(matchPrice);
    const override=prices.find(p=>p.data.entry===r.entry&&p.data.site===id);
    const price=p?finite(p.data.price):null,total=override?finite(override.data.price):null;
    if(q===null&&total===null)missingQuantities++;if(price===null&&total===null)missingPrices++;
    const cost=total!==null?total:q===null||price===null?null:q*price;
-   if(cost!==null)materialKnown+=cost;used.push({n,u,q,price,cost,entry:r.entry,material:r.material_id?String(r.material_id):"",total});
+   if(cost!==null)materialKnown+=cost;
+   const estimatedBuy=total===null&&p?.data.estimated===true;if(estimatedBuy)estimatedBuys++;
+   const manualSelling=finite(selling?.data.price),salePrice=manualSelling??(price===null?null:Math.round(price*(1+markup/100)*1e6)/1e6);
+   const saleValue=q!==null&&salePrice!==null?q*salePrice:null;
+   if(saleValue===null)missingSales++;else estimatedSalesKnown+=saleValue;
+   used.push({n,u,q,price,cost,entry:r.entry,material:matchedId,total,estimatedBuy,salePrice,saleValue,saleSource:manualSelling!==null?"Manueller Richtwert":salePrice!==null?"EK + "+markup+" %":"Fehlt",buySource:total!==null?"Manuelle Positionskosten":p?.data.source||""});
   }
-  const laborRevenue=finite(revenue?.labor),materialRevenue=finite(revenue?.material),otherRevenue=finite(revenue?.other);
-  const splitTotal=laborRevenue!==null&&materialRevenue!==null&&otherRevenue!==null?laborRevenue+materialRevenue+otherRevenue:null;
-  const invoiceNet=finite(revenue?.invoiceTotal),revenueTotal=invoiceNet??splitTotal;
-  const splitOK=splitTotal!==null&&(invoiceNet===null||Math.abs(splitTotal-invoiceNet)<0.005);
+  const laborRevenue=finite(storedRevenue?.labor),manualMaterial=finite(storedRevenue?.material),otherRevenue=finite(storedRevenue?.other);
+  const invoiceNet=finite(revenue?.invoiceTotal);
+  const manualInvoiceMaterial=invoiceNet!==null&&storedRevenue?.invoiceId&&String(storedRevenue.invoiceId)===String(revenue?.invoiceId)&&manualMaterial!==null&&manualMaterial<=invoiceNet?manualMaterial:null;
+  const invoiceMaterialCents=finite(invoiceFinancial?.invoice_material_cents),offerMaterialCents=finite(offerFinancial?.offer_material_cents);
+  const invoiceMaterial=manualInvoiceMaterial??(invoiceNet!==null&&invoiceFinancial?.invoice_material_evidence&&invoiceMaterialCents!==null&&invoiceMaterialCents/100<=invoiceNet?invoiceMaterialCents/100:null);
+  const manualOfferMaterial=finite(storedRevenue?.offerMaterial);
+  const offerMaterial=manualOfferMaterial!==null&&(offerTotal===null||manualOfferMaterial<=offerTotal)?manualOfferMaterial:offerFinancial?.offer_material_evidence&&offerMaterialCents!==null&&(offerTotal===null||offerMaterialCents/100<=offerTotal)?offerMaterialCents/100:null;
+  const estimatedMaterial=used.length>0&&missingSales===0&&!loadError?estimatedSalesKnown:null;
+  const fallbackManual=invoiceNet===null&&manualMaterial!==null?manualMaterial:null;
+  const materialRevenue=invoiceMaterial??offerMaterial??fallbackManual??estimatedMaterial;
+  const materialSource=invoiceMaterial!==null?(manualInvoiceMaterial!==null?"Rechnung (manuelle Zuordnung)":"Rechnung (belegter Materialbetrag)"):offerMaterial!==null?"Angebot (vorläufig)":fallbackManual!==null?"Manuelle Angabe (vorläufig)":estimatedMaterial!==null?"Verkaufsrichtwerte (Schätzung)":"Fehlt";
+  const materialEvidence=invoiceMaterial!==null?(manualInvoiceMaterial!==null?revenue?.invoiceName||"Manuelle Zuordnung":invoiceFinancial?.invoice_material_evidence||""):offerMaterial!==null?(manualOfferMaterial!==null?offerSource:offerFinancial?.offer_material_evidence||""):"";
+  const splitMaterial=invoiceNet!==null?invoiceMaterial:offerMaterial??fallbackManual;
+  const splitTotal=laborRevenue!==null&&splitMaterial!==null&&otherRevenue!==null?laborRevenue+splitMaterial+otherRevenue:null;
+  const reference=invoiceNet??offerTotal;
+  const revenueTotal=invoiceNet??offerTotal??splitTotal;
+  const revenueSource=invoiceNet!==null?"Rechnung":offerTotal!==null?"Angebot (vorläufig)":splitTotal!==null?"Manuelle Erlöse (vorläufig)":"Fehlt";
+  const splitOK=splitTotal!==null&&(reference===null||Math.abs(splitTotal-reference)<0.005);
   const complete=!loadError&&!fuelError&&!missingRates&&!missingPrices&&!missingQuantities&&!missingPlans&&hoursBy.size>0;
   const profit=complete&&revenueTotal!==null?revenueTotal-laborKnown-materialKnown-direct:null;
   const laborMargin=splitOK&&!loadError&&!fuelError&&!missingRates&&!missingPlans&&hoursBy.size>0&&laborRevenue!==null?laborRevenue-laborKnown:null;
-  const materialMargin=splitOK&&!loadError&&!missingPrices&&!missingQuantities&&materialRevenue!==null?materialRevenue-materialKnown:null;
-  return {laborKnown,materialKnown,siteHours,missingRates,missingPrices,missingQuantities,used,hoursBy,revenue,direct,fuelCost,invoiceNet,revenueTotal,splitOK,complete,profit,laborMargin,materialMargin};
+  const materialMargin=!loadError&&!missingPrices&&!missingQuantities&&used.length>0&&materialRevenue!==null?materialRevenue-materialKnown:null;
+  const materialProvisional=invoiceMaterial===null||estimatedBuys>0;
+  return {laborKnown,materialKnown,siteHours,missingRates,missingPrices,missingQuantities,used,hoursBy,revenue,direct,fuelCost,invoiceNet,revenueTotal,revenueSource,splitOK,complete,profit,laborMargin,materialMargin,materialRevenue,materialSource,materialEvidence,materialProvisional,estimatedBuys,estimatedMaterial,estimatedSalesKnown,missingSales,offerTotal,offerSource,offerMaterial,invoiceMaterial,reviewAmbiguous:approved.length>1&&!storedRevenue?.invoiceId||uniqueOffers.size>1&&!offerReview,reviewError};
  }
  const summaries=tab==="sites"?sites.map(s=>({s,m:summarize(String(s.id))})):[];
  const m=selected?summaries.find(s=>String(s.s.id)===site)!.m:summarize("");
@@ -264,7 +306,7 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   if(!inv.error)invoices=(inv.data||[]).filter(r=>r.invoice_path&&finite(r.result?.financial?.invoice_cents)!==null&&r.result?.financial?.invoice_evidence);
  }
  const href=(t:string,id="")=>"/ekonomija?year="+year+"&tab="+t+(id?"&site="+encodeURIComponent(id):"");
- const aiContext={year,annualCompanyCosts:totalExpenses,generalCosts:general,allocatedFuel,unassignedFuel:fuelAllocation.unassignedCents/100,configuredWorkers:plans.length,missingPlans,plannedProductiveHours:totalHours,overheadPerHour:overhead,warnings,site:selected?{hours:siteHours,knownLaborCost:laborKnown,knownMaterialCost:materialKnown,directCosts:direct,allocatedFuelCost:m.fuelCost,missingRates,missingPrices,missingQuantities,manualNetRevenue:revenueTotal,latestApprovedInvoiceNet:invoiceNet,provisionalProfit:profit,complete}:null};
+ const aiContext={year,annualCompanyCosts:totalExpenses,generalCosts:general,allocatedFuel,unassignedFuel:fuelAllocation.unassignedCents/100,configuredWorkers:plans.length,missingPlans,plannedProductiveHours:totalHours,overheadPerHour:overhead,warnings,site:selected?{hours:siteHours,knownLaborCost:laborKnown,knownMaterialCost:materialKnown,materialRevenue:m.materialRevenue,materialRevenueSource:m.materialSource,materialRevenueProvisional:m.materialProvisional,materialMargin:m.materialMargin,revenueSource:m.revenueSource,directCosts:direct,allocatedFuelCost:m.fuelCost,missingRates,missingPrices,missingQuantities,manualNetRevenue:revenueTotal,latestApprovedInvoiceNet:invoiceNet,provisionalProfit:profit,complete}:null};
  async function askAI(_previous:string,f:FormData){
   "use server";
   if(!await getVerifiedAdmin())return "Zugriff verweigert.";
@@ -275,7 +317,7 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  return <main style={{minHeight:"100dvh",background:"#000",color:"#fff",padding:16,maxWidth:1400,margin:"auto"}}>
  <Link href="/dashboard" style={{color:"#60a5fa"}}>← Dashboard</Link><h1 style={{color:"#ff7900",fontSize:26}}>Wirtschaft</h1>
  <nav style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,margin:"14px 0"}}>{[["sites","Baustellen"],["workers","Personalkosten"],["fixed","Firmenkosten"],["profitability","Wirtschaftlichkeit"]].map(([key,label])=><Link key={key} href={href(key)} style={{...btn,background:tab===key||key==="sites"&&tab==="prices"?"#d97706":"#202020",border:"1px solid #444",textDecoration:"none",textAlign:"center",fontWeight:600,padding:14}}>{label}</Link>)}</nav>
- <form style={formStyle}><input type="hidden" name="tab" value={tab}/>{tab==="profitability"&&<><input type="hidden" name="period" value={period}/><input type="hidden" name="worker" value={workerFilter}/></>}{tab==="fixed"&&<input type="hidden" name="section" value={section}/>}{site&&<input type="hidden" name="site" value={site}/>}<Label name="Abrechnungsjahr"><input name="year" type="number" defaultValue={year} min={2000} max={2100} style={{...field,width:95}}/></Label><button style={btn}>Anzeigen</button>{(tab==="sites"||tab==="prices")&&<Link href={href(tab==="prices"?"sites":"prices")} style={{...btn,textDecoration:"none",background:"#333"}}>{tab==="prices"?"← Baustellen":"Materialpreise – Steffi"}</Link>}</form>
+ <form style={formStyle}><input type="hidden" name="tab" value={tab}/>{tab==="profitability"&&<><input type="hidden" name="period" value={period}/><input type="hidden" name="worker" value={workerFilter}/></>}{tab==="fixed"&&<input type="hidden" name="section" value={section}/>}{site&&<input type="hidden" name="site" value={site}/>}<Label name="Abrechnungsjahr"><input name="year" type="number" defaultValue={year} min={2000} max={2100} style={{...field,width:95}}/></Label><button style={btn}>Anzeigen</button>{tab==="sites"&&<Link href={"/material/preise?year="+year} style={{...btn,textDecoration:"none",background:"#333"}}>Material – Einkauf &amp; Verkauf</Link>}</form>
  {tab!=="sites"&&tab!=="prices"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,marginBottom:14}}>{[["Erfasste Jahreskosten",money(totalExpenses)],["Gemeinkosten",money(general)],["Geplante produktive Stunden",num(totalHours)+" h"],["Gemeinkosten je Stunde",money(overhead)]].map(([k,v])=><div key={k} style={{...panel,marginBottom:0}}><small style={{color:"#aaa"}}>{k}</small><div style={{fontSize:23,marginTop:8}}>{v}</div></div>)}</div>}
  {warnings.map(w=><p key={w} style={{color:"#fbbf24",fontSize:13}}>{w}</p>)}
  {tab==="fixed"&&<section style={panel}><h2>Firmenkosten</h2>
@@ -325,17 +367,20 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  <form action={save} style={formStyle}><Hidden year={year} kind="price"/><Label name="Katalogartikel"><select name="material" style={field}><option value="">Freier Artikel</option>{catalog.map(c=><option key={c.id} value={c.id}>{c.naziv} ({c.jedinica})</option>)}</select></Label><Label name="Bezeichnung des freien Artikels"><input name="name" style={field}/></Label><Label name="Einheit"><input name="unit" placeholder="Stk., Sack, kg..." required style={field}/></Label><Label name="Netto EUR / Einheit"><input name="price" type="number" min="0" step="0.0001" required style={field}/></Label><button style={btn}>Preis speichern</button></form>
  <Table heads={["Artikel","Einheit","Nettopreis"]}>{prices.filter(r=>!r.data.entry).map(r=><tr key={r.id}><Cell>{catalog.find(c=>String(c.id)===r.data.material)?.naziv||r.data.name||r.data.material}</Cell><Cell>{r.data.unit}</Cell><Cell>{num(r.data.price)} €</Cell></tr>)}</Table></section>}
  {tab==="sites"&&<section style={panel}><h2>Baustellen</h2>{!selected?<><p style={{color:"#aaa"}}>Von der ältesten zur neuesten Baustelle. Übersicht für {year}. Baustelle für die Detailkalkulation auswählen.</p>{siteError&&<p style={{color:"#fbbf24"}}>Daten sind nicht vollständig geladen.</p>}
- <Table heads={["Baustelle","Netto-Rechnungsbetrag","Mitarbeiter","Material","Kraftstoff","Sonstige Kosten","Ergebnis Arbeit","Ergebnis Material","Ergebnis","Fehlt"]}>{summaries.map(({s,m})=><tr key={s.id}><Cell><Link href={href("sites",String(s.id))} style={{color:"#60a5fa",fontWeight:600}}>{s.naziv}</Link><div style={{color:"#888",fontSize:11}}>{String(s.created_at||"").slice(0,10)}</div></Cell><Cell>{money(m.revenueTotal)}</Cell><Cell>{m.hoursBy.size?money(m.laborKnown):"—"}{m.missingRates?" *":""}</Cell><Cell>{m.used.length?money(m.materialKnown):"—"}{m.missingPrices?" *":""}</Cell><Cell>{money(m.fuelCost)}</Cell><Cell>{money(m.direct-m.fuelCost)}</Cell><Cell>{money(m.laborMargin)}</Cell><Cell>{money(m.materialMargin)}</Cell><Cell><strong style={{color:m.profit===null?"#aaa":m.profit>=0?"#4ade80":"#f87171"}}>{money(m.profit)}</strong></Cell><Cell><span style={{color:"#fbbf24"}}>{[!m.revenueTotal&&m.revenueTotal!==0?"Rechnung":null,m.missingRates?m.missingRates+" Stundensätze":null,m.missingPrices?m.missingPrices+" Preise":null,m.missingQuantities?"Menge":null].filter(Boolean).join(", ")||"—"}</span></Cell></tr>)}</Table><p style={{fontSize:12,color:"#aaa"}}>* Teilkosten; — bedeutet fehlende Angaben. Ergebnis ist eine vorläufige Kalkulation, kein bestätigter Buchhaltungsabschluss.</p></>:<>
+ <Table heads={["Baustelle","Nettoerlös / Quelle","Mitarbeiter","Material Einkauf","Material Verkauf / Quelle","Kraftstoff","Sonstige Kosten","Ergebnis Arbeit","Ergebnis Material","Ergebnis","Fehlt"]}>{summaries.map(({s,m})=><tr key={s.id}><Cell><Link href={href("sites",String(s.id))} style={{color:"#60a5fa",fontWeight:600}}>{s.naziv}</Link><div style={{color:"#888",fontSize:11}}>{String(s.created_at||"").slice(0,10)}</div></Cell><Cell>{money(m.revenueTotal)}<div style={{fontSize:11,color:"#aaa"}}>{m.revenueSource}</div></Cell><Cell>{m.hoursBy.size?money(m.laborKnown):"—"}{m.missingRates?" *":""}</Cell><Cell>{m.used.some(r=>r.cost!==null)?money(m.materialKnown):"—"}{m.missingPrices?" *":""}{m.estimatedBuys>0&&<div style={{color:"#fbbf24",fontSize:11}}>Teilweise geschätzt</div>}</Cell><Cell>{money(m.materialRevenue)}<div style={{fontSize:11,color:m.materialProvisional?"#fbbf24":"#aaa"}}>{m.materialSource}</div></Cell><Cell>{money(m.fuelCost)}</Cell><Cell>{money(m.direct-m.fuelCost)}</Cell><Cell>{money(m.laborMargin)}</Cell><Cell>{money(m.materialMargin)}{m.materialMargin!==null&&m.materialProvisional&&<div style={{color:"#fbbf24",fontSize:11}}>Vorläufig</div>}</Cell><Cell><strong style={{color:m.profit===null?"#aaa":m.profit>=0?"#4ade80":"#f87171"}}>{money(m.profit)}</strong></Cell><Cell><span style={{color:"#fbbf24"}}>{[!m.revenueTotal&&m.revenueTotal!==0?"Rechnung":null,m.missingRates?m.missingRates+" Stundensätze":null,m.missingPrices?m.missingPrices+" Preise":null,m.missingQuantities?"Menge":null].filter(Boolean).join(", ")||"—"}</span></Cell></tr>)}</Table><p style={{fontSize:12,color:"#aaa"}}>* Teilkosten; — bedeutet fehlende Angaben. Ergebnis ist eine vorläufige Kalkulation, kein bestätigter Buchhaltungsabschluss.</p></>:<>
  <Link href={href("sites")} style={{color:"#60a5fa"}}>← Alle Baustellen</Link><h3 style={{fontSize:22}}>{selected.naziv}</h3>
- <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:8}}>{[["Netto-Rechnungsbetrag",money(revenueTotal)],["Personalkosten (bekannt)",money(laborKnown)],["Materialkosten (bekannt)",money(materialKnown)],["Kraftstoff (zugeordnet)",money(m.fuelCost)],["Ergebnis Arbeit",money(m.laborMargin)],["Ergebnis Material",money(m.materialMargin)],["Ergebnis",money(profit)]].map(([k,v])=><div key={k} style={{...panel,background:"#080808"}}><small>{k}</small><div style={{fontSize:22,marginTop:8}}>{v}</div></div>)}</div>
+ <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:8}}>{[["Nettoerlös – "+m.revenueSource,money(revenueTotal)],["Personalkosten (bekannt)",money(laborKnown)],["Material Einkauf (bekannt)",money(used.some(r=>r.cost!==null)?materialKnown:null)],["Material Verkauf – "+m.materialSource,money(m.materialRevenue)],["Kraftstoff (zugeordnet)",money(m.fuelCost)],["Ergebnis Arbeit",money(m.laborMargin)],["Ergebnis Material"+(m.materialProvisional?" (vorläufig)":""),money(m.materialMargin)],["Ergebnis (kalkulatorisch)",money(profit)]].map(([k,v])=><div key={k} style={{...panel,background:"#080808"}}><small>{k}</small><div style={{fontSize:22,marginTop:8}}>{v}</div></div>)}</div>
  <h3>Rechnungsprüfung</h3>
- <form action={save} style={formStyle}><Hidden year={year} kind="site"/><input type="hidden" name="site" value={site}/><Label name="Freigegebene Rechnung – Nettobetrag"><select name="invoice" style={field} defaultValue={revenue?.invoiceId||""}><option value="">Manuelle Eingabe (ohne Rechnung)</option>{revenue?.invoiceId&&!invoices.some(i=>i.id===revenue.invoiceId)&&<option value={revenue.invoiceId} disabled>{revenue.invoiceName} – gespeicherter Betrag</option>}{invoices.map(i=><option key={i.id} value={i.id}>{i.invoice_name} | {money(Number(i.result.financial.invoice_cents)/100)} | {String(i.approved_at||"").slice(0,10)}</option>)}</select></Label><Label name="Nettoerlös Arbeit (€)"><input name="labor" type="number" step="0.01" min="0" defaultValue={revenue?.labor??""} style={field}/></Label><Label name="Nettoerlös Material (€)"><input name="material" type="number" step="0.01" min="0" defaultValue={revenue?.material??""} style={field}/></Label><Label name="Sonstige Nettoerlöse (€)"><input name="other" type="number" step="0.01" min="0" defaultValue={revenue?.other??""} style={field}/></Label><button style={btn}>Rechnung übernehmen / speichern</button></form>
+ <form action={save} style={formStyle}><Hidden year={year} kind="site"/><input type="hidden" name="site" value={site}/><Label name="Freigegebene Rechnung – Nettobetrag"><select name="invoice" style={field} defaultValue={revenue?.invoiceId||""}><option value="">Manuelle Eingabe (ohne Rechnung)</option>{revenue?.invoiceId&&!invoices.some(i=>i.id===revenue.invoiceId)&&<option value={revenue.invoiceId} disabled>{revenue.invoiceName} – gespeicherter Betrag</option>}{invoices.map(i=><option key={i.id} value={i.id}>{i.invoice_name} | {money(Number(i.result.financial.invoice_cents)/100)} | {String(i.approved_at||"").slice(0,10)}</option>)}</select></Label><Label name="Nettoerlös Arbeit (€)"><input name="labor" type="number" step="0.01" min="0" defaultValue={revenue?.labor??""} style={field}/></Label><Label name="Material netto laut Rechnung / manuelle Erlöse (€)"><input name="material" type="number" step="0.01" min="0" defaultValue={revenue?.material??""} style={field}/></Label><Label name="Sonstige Nettoerlöse (€)"><input name="other" type="number" step="0.01" min="0" defaultValue={revenue?.other??""} style={field}/></Label><Label name="Angebot gesamt netto (€)"><input name="offerTotal" type="number" step="0.01" min="0" defaultValue={revenue?.offerTotal??""} style={field}/></Label><Label name="Material netto laut Angebot (€)"><input name="offerMaterial" type="number" step="0.01" min="0" defaultValue={revenue?.offerMaterial??""} style={field}/></Label><Label name="Angebotsquelle / Nummer"><input name="offerReference" defaultValue={revenue?.offerReference??""} style={field}/></Label><button style={btn}>Rechnung / Angebot speichern</button></form>
  <p style={{color:"#aaa"}}>{revenue?.invoiceId?"Gespeicherte Rechnung: "+revenue.invoiceName+" · "+money(invoiceNet):"Noch keine Rechnung übernommen."} <Link href={"/rechnungspruefung?site="+site} style={{color:"#60a5fa"}}>Rechnungsprüfung</Link></p>
- {!m.splitOK&&<p style={{color:"#fbbf24"}}>Für das Ergebnis aus Arbeit und Material die Nettoerlöse aufteilen. Die Summe muss der gespeicherten Rechnung entsprechen.</p>}
+ {!m.splitOK&&<p style={{color:"#fbbf24"}}>Für das getrennte Arbeitsergebnis fehlt eine vollständige, zur Rechnung bzw. zum Angebot passende Aufteilung. Eine belegte Materialsumme wird separat verwendet; ohne Beleg ist das Materialergebnis vorläufig.</p>}
+ <p style={{color:"#aaa"}}>Angebot netto: {money(m.offerTotal)} {m.offerSource&&" · "+m.offerSource} · Material laut Angebot: {money(m.offerMaterial)} · Material laut Rechnung: {money(m.invoiceMaterial)}.</p>
+ <p style={{color:"#aaa"}}>Material-Verkaufswert: {money(m.materialRevenue)} · {m.materialSource}{m.materialEvidence&&" · "+m.materialEvidence}. Richtwerte aus Katalog: {money(m.estimatedMaterial)}{m.missingSales>0?" ("+m.missingSales+" Positionen ohne VK-Richtwert)":""}. Die Richtwerte werden nicht zusätzlich zum Angebot oder zur Rechnung als Umsatz gerechnet.</p>
+ {(m.reviewAmbiguous||m.reviewError)&&<p style={{color:"#fbbf24"}}>Mehrere oder unvollständige Prüfbelege: Angebot/Rechnung bitte eindeutig auswählen oder zuordnen.</p>}
  <p style={{color:"#aaa"}}>Arbeitsstunden: {num(siteHours)} h · Sonstige direkte Kosten: {money(direct-m.fuelCost)} · Zugeordnete Kraftstoffkosten: {money(m.fuelCost)}. Jahresübersicht; bei zusammengefassten Materialeinträgen kann das Datum einzelner Nachträge fehlen.</p>
  {(missingRates>0||missingPrices>0||missingQuantities>0||siteError)&&<p style={{color:"#fbbf24"}}>Fehlende Angaben: {missingPrices} Preise, {missingRates} Stundensätze, {missingQuantities} Mengen. {siteError?"Daten nicht vollständig geladen.":""}</p>}
  <h3>Arbeitsstunden je Mitarbeiter</h3><Table heads={["Mitarbeiter","Stunden","Kosten/h","Gesamt"]}>{[...hoursBy].map(([id,h])=>{const rate=rates.find(r=>r.id===id)?.rate??null;return <tr key={id}><Cell>{id.startsWith("name:")?id.slice(5):name(id)}</Cell><Cell>{num(h)}</Cell><Cell>{money(rate)}</Cell><Cell>{money(rate===null?null:rate*h)}</Cell></tr>;})}</Table>
- <h3>Material – Preise ergänzen</h3><Table heads={["Artikel","Menge","Einkaufspreis/Einheit","Gesamt","Preiseingabe"]}>{[...used].sort((a,b)=>Number(a.cost!==null)-Number(b.cost!==null)).map((r,i)=><tr key={r.entry||i}><Cell>{r.n}</Cell><Cell>{r.q===null?"—":num(r.q)} {r.u}</Cell><Cell>{r.price===null?"—":money(r.price)}</Cell><Cell>{r.cost===null?<span style={{color:"#fbbf24"}}>Fehlt</span>:money(r.cost)}{r.total!==null?" (manuell)":""}</Cell><Cell><details open={r.cost===null}><summary style={{cursor:"pointer",color:"#60a5fa"}}>{r.cost===null?"Preis hinzufügen":"Preis ändern"}</summary><form action={save} style={{...formStyle,marginTop:6,marginBottom:4}}><Hidden year={year} kind="price"/><input type="hidden" name="material" value={r.material}/><input type="hidden" name="name" value={r.n}/><input type="hidden" name="unit" value={r.u||"Stk."}/><input name="price" aria-label="Nettopreis je Einheit" placeholder="EUR/Einheit" type="number" min="0" step="0.0001" required style={{...field,width:100}}/><button style={btn}>In Preisliste</button></form><form action={save} style={formStyle}><Hidden year={year} kind="price"/><input type="hidden" name="site" value={site}/><input type="hidden" name="entry" value={r.entry}/><input type="hidden" name="name" value={r.n}/><input type="hidden" name="unit" value={r.u||"Stk."}/><input name="price" aria-label="Gesamtkosten der Position" placeholder="Gesamt EUR" type="number" min="0" step="0.01" required style={{...field,width:100}}/><button style={{...btn,background:"#444"}}>Gesamt für Position</button></form></details></Cell></tr>)}</Table>
+ <h3>Material – Verbrauch und Preise</h3><p style={{color:"#aaa"}}>Verkauf je Verbrauchsposition = Richtwert, nicht automatisch fakturierte Menge. <Link href={"/material/preise?year="+year} style={{color:"#60a5fa"}}>Zentrale Einkauf-/Verkaufspreise</Link></p><Table heads={["Artikel","Menge","Einkauf/Einheit","Einkauf gesamt","VK-Richtwert/Einheit","VK-Richtwert gesamt","Preiseingabe"]}>{[...used].sort((a,b)=>Number(a.cost!==null)-Number(b.cost!==null)).map((r,i)=><tr key={r.entry||i}><Cell>{r.n}</Cell><Cell>{r.q===null?"—":num(r.q)} {r.u}</Cell><Cell>{r.price===null?"—":num(r.price)+" €"}{r.estimatedBuy&&<div style={{fontSize:11,color:"#fbbf24"}}>Geschätzt</div>}</Cell><Cell>{r.cost===null?<span style={{color:"#fbbf24"}}>Fehlt</span>:money(r.cost)}{r.total!==null?" (manuell)":""}</Cell><Cell>{r.salePrice===null?"—":num(r.salePrice)+" €"}<div style={{fontSize:11,color:"#aaa"}}>{r.saleSource}</div></Cell><Cell>{money(r.saleValue)}</Cell><Cell><details open={r.cost===null}><summary style={{cursor:"pointer",color:"#60a5fa"}}>{r.cost===null?"Preis hinzufügen":"Preis ändern"}</summary><form action={save} style={{...formStyle,marginTop:6,marginBottom:4}}><Hidden year={year} kind="price"/><input type="hidden" name="material" value={r.material}/><input type="hidden" name="name" value={r.n}/><input type="hidden" name="unit" value={r.u||"Stk."}/><input name="price" aria-label="Nettopreis je Einheit" placeholder="EUR/Einheit" type="number" min="0" step="0.0001" required style={{...field,width:100}}/><button style={btn}>In Preisliste</button></form><form action={save} style={formStyle}><Hidden year={year} kind="price"/><input type="hidden" name="site" value={site}/><input type="hidden" name="entry" value={r.entry}/><input type="hidden" name="name" value={r.n}/><input type="hidden" name="unit" value={r.u||"Stk."}/><input name="price" aria-label="Gesamtkosten der Position" placeholder="Gesamt EUR" type="number" min="0" step="0.01" required style={{...field,width:100}}/><button style={{...btn,background:"#444"}}>Gesamt für Position</button></form></details></Cell></tr>)}</Table>
  </>}</section>}
  {tab!=="prices"&&<EconomyAI action={askAI}/>}
  </main>;
