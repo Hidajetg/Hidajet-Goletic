@@ -497,14 +497,6 @@ export default function BaustelleDetailPage() {
     loadAll();
   }, []);
 
-  function playNotificationSound() {
-    const audio =
-      new Audio("/sounds/notification.mp3");
-
-    audio.volume = 1;
-
-    audio.play().catch(() => {});
-  }
 
   async function loadAll() {
     setLoading(true);
@@ -791,7 +783,6 @@ export default function BaustelleDetailPage() {
       return;
     }
 
-    playNotificationSound();
 
     setShowInfoForm(false);
     setEditingField("");
