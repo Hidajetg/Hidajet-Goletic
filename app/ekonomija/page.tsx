@@ -98,7 +98,7 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  const [rr,ww,ss,mm,cc]=await Promise.all([
   db.from(table).select("id,kind,data").eq("year",year).order("id",{ascending:false}).limit(1000),
   db.from("workers").select("id,name,role,active").order("name").limit(1000),
-  db.from("baustellen").select("id,naziv,status,created_at").order("created_at",{ascending:true}).order("id").limit(1000),
+  db.from("baustellen").select("id,naziv,status,created_at,archived_at,archived_file_at").order("id").limit(1000),
   db.from("materials").select("id,naziv,jedinica").order("naziv").limit(1000),
   db.from("cars").select("id,name,plate").order("name").limit(1000)
  ]);
@@ -155,6 +155,7 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  const priceKey=(d:Row)=>d.entry?d.site+"|"+d.entry:(d.material?"id:"+d.material:"name:"+norm(d.name))+"|"+unit(d.unit);
  const plans=latest("worker",d=>d.worker),prices=latest("price",priceKey),sales=latest("sellprice",priceKey).filter(r=>r.data.policy!=="markup"),revenues=latest("site",d=>d.site);
  const markup=finite(records.find(r=>r.kind==="sellprice"&&r.data.policy==="markup")?.data.markup)??30;
+ const fallbackLaborRate=year===2026?71:null;
  const general=expenses.filter(r=>r.data.scope==="general").reduce((s,r)=>s+annual(r.data),0)+fuelTotal-allocatedFuel;
  const totalHours=plans.reduce((s,r)=>s+Number(r.data.hours),0);
  const overhead=totalHours>0?general/totalHours:null;
@@ -174,8 +175,30 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  async function paged(query:(lo:number,hi:number)=>PromiseLike<{data:Row[]|null;error:unknown}>){
   const rows:Row[]=[];for(let lo=0;lo<30000;lo+=1000){const res=await query(lo,lo+999);if(res.error)return {rows,error:true};rows.push(...(res.data||[]));if((res.data||[]).length<1000)return {rows,error:false};}return {rows,error:true};
  }
+ const archiveDates=new Map<string,string>(),lastActivity=new Map<string,string>();
+ const archiveDay=(v:unknown)=>{const d=new Date(String(v||""));return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit"}).format(d):"";};
+ const rememberDay=(map:Map<string,string>,id:unknown,day:string)=>{const k=String(id);if(day>(map.get(k)||""))map.set(k,day);};
+ if(tab==="sites"||tab==="profitability"){
+  const [ai,hh,pp,rg]=await Promise.all([
+   paged((lo,hi)=>db.from("baustelle_archive_index").select("id,original_baustelle_id,archived_at").order("id").range(lo,hi)),
+   paged((lo,hi)=>db.from("baustelle_hours").select("id,baustelle_id,datum,tip_unosa").order("id").range(lo,hi)),
+   paged((lo,hi)=>db.from("produktivnost").select("id,baustelle_id,datum").order("id").range(lo,hi)),
+   paged((lo,hi)=>db.from("regieberichte").select("id,baustelle_id,datum").order("id").range(lo,hi))
+  ]);
+  for(const a of ai.rows)rememberDay(archiveDates,a.original_baustelle_id,archiveDay(a.archived_at));
+  for(const h of hh.rows)if(!norm(h.tip_unosa)||norm(h.tip_unosa)==="rad")rememberDay(lastActivity,h.baustelle_id,String(h.datum||"").slice(0,10));
+  for(const a of [...pp.rows,...rg.rows])rememberDay(lastActivity,a.baustelle_id,String(a.datum||"").slice(0,10));
+  if(ai.error||hh.error||pp.error||rg.error)warnings.push("Archivsortierung: historische Datumsangaben sind teilweise nicht verfügbar.");
+ }
+ const siteDate=(s:Row)=>{const archived=norm(s.status)==="archiv";const actual=archiveDay(s.archived_at)||[archiveDay(s.archived_file_at),archiveDates.get(String(s.id))||""].sort().pop()||"";const activity=lastActivity.get(String(s.id))||"";return {archived,day:archived?(actual||activity||archiveDay(s.created_at)):(activity||archiveDay(s.created_at)),source:archived?(actual?"Archiviert":activity?"Letzter Arbeitstag (Archivdatum fehlt)":"Erstellt (Archivdatum fehlt)"):"Aktiv / letzter Eintrag"};};
+ sites.sort((a,b)=>{const x=siteDate(a),y=siteDate(b);return Number(y.archived)-Number(x.archived)||y.day.localeCompare(x.day)||Number(b.id)-Number(a.id);});
+ const siteOrder=new Map(sites.map((s,i)=>[String(s.id),i]));
+ const siteOption=(s:Row)=>{const d=siteDate(s);return s.naziv+(d.day?" · "+d.day+(d.source==="Archiviert"?"":d.archived?"*":" (aktiv)"):"");};
  let allHours:Row[]=[],allSiteMaterial:Row[]=[],allRooms:Row[]=[],allRoomMaterial:Row[]=[],loadError=false;
  let productivityRows:Row[]=[],productivityError=false,reviewRows:Row[]=[],reviewError=false;
+ if(tab==="sites"||tab==="profitability"){
+  const rv=await paged((lo,hi)=>db.from("invoice_review_requests").select("id,baustelle_id,status,offer_name,offer_path,invoice_name,invoice_path,result,approved_at,updated_at").gte("created_at",from).lt("created_at",to).order("updated_at",{ascending:false}).order("id").range(lo,hi));reviewRows=rv.rows;reviewError=rv.error;
+ }
  if(tab==="profitability"){
   const [hh,pp]=await Promise.all([
    paged((lo,hi)=>db.from("baustelle_hours").select("id,baustelle_id,worker_id,radnik,sati,ukupno_sati,tip_unosa,datum").gte("datum",from).lt("datum",to).order("id").range(lo,hi)),
@@ -183,13 +206,12 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   ]);allHours=hh.rows;loadError=hh.error;productivityRows=pp.rows;productivityError=pp.error;
  }
  if(tab==="sites"){
-  const [hh,bb,rooms,rm,rv]=await Promise.all([
+  const [hh,bb,rooms,rm]=await Promise.all([
    paged((lo,hi)=>db.from("baustelle_hours").select("id,baustelle_id,worker_id,radnik,sati,ukupno_sati,tip_unosa").gte("datum",from).lt("datum",to).order("id").range(lo,hi)),
    paged((lo,hi)=>db.from("baustelle_material").select("id,baustelle_id,material_id,materijal,kolicina,jedinica,custom_naziv,custom_jedinica").gte("created_at",from).lt("created_at",to).order("id").range(lo,hi)),
    paged((lo,hi)=>db.from("prostorije").select("id,baustelle_id").order("id").range(lo,hi)),
-   paged((lo,hi)=>db.from("room_material").select("id,room_id,material_id,kolicina,custom_naziv,custom_jedinica").gte("created_at",from).lt("created_at",to).order("id").range(lo,hi)),
-   paged((lo,hi)=>db.from("invoice_review_requests").select("id,baustelle_id,status,offer_name,offer_path,invoice_name,invoice_path,result,approved_at,updated_at").in("status",["completed","approved"]).gte("created_at",from).lt("created_at",to).order("updated_at",{ascending:false}).order("id").range(lo,hi))
-  ]);allHours=hh.rows;allSiteMaterial=bb.rows;allRooms=rooms.rows;allRoomMaterial=rm.rows;reviewRows=rv.rows;reviewError=rv.error;loadError=hh.error||bb.error||rooms.error||rm.error;
+   paged((lo,hi)=>db.from("room_material").select("id,room_id,material_id,kolicina,custom_naziv,custom_jedinica").gte("created_at",from).lt("created_at",to).order("id").range(lo,hi))
+  ]);allHours=hh.rows;allSiteMaterial=bb.rows;allRooms=rooms.rows;allRoomMaterial=rm.rows;loadError=hh.error||bb.error||rooms.error||rm.error;
  }
  const roomToSite=new Map(allRooms.map(r=>[String(r.id),String(r.baustelle_id)]));
  function summarize(id:string){
@@ -201,7 +223,7 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   const invoiceReview=storedRevenue?.invoiceId?approved.find(r=>String(r.id)===String(storedRevenue.invoiceId)):approved.length===1?approved[0]:undefined;
   const autoInvoice=!storedRevenue?.invoiceId&&invoiceReview;
   const revenue:Row|undefined=autoInvoice?{...storedRevenue,invoiceId:invoiceReview.id,invoiceTotal:Number(invoiceReview.result.financial.invoice_cents)/100,invoiceName:invoiceReview.invoice_name}:storedRevenue;
-  const offered=reviews.filter(r=>r.offer_path&&finite(r.result?.financial?.offer_cents)!==null&&r.result?.financial?.offer_evidence);
+  const offered=reviews.filter(r=>["completed","approved"].includes(r.status)&&r.offer_path&&finite(r.result?.financial?.offer_cents)!==null&&r.result?.financial?.offer_evidence);
   const uniqueOffers=new Map<string,Row>();for(const r of offered){const k=String(r.offer_path);if(!uniqueOffers.has(k))uniqueOffers.set(k,r);}
   const offerReview=invoiceReview?.offer_path&&offered.includes(invoiceReview)?invoiceReview:uniqueOffers.size===1?[...uniqueOffers.values()][0]:undefined;
   const offerFinancial=offerReview?.result?.financial,invoiceFinancial=invoiceReview?.result?.financial;
@@ -253,10 +275,13 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   const splitOK=splitTotal!==null&&(reference===null||Math.abs(splitTotal-reference)<0.005);
   const complete=!loadError&&!fuelError&&!missingRates&&!missingPrices&&!missingQuantities&&!missingPlans&&hoursBy.size>0;
   const profit=complete&&revenueTotal!==null?revenueTotal-laborKnown-materialKnown-direct:null;
-  const laborMargin=splitOK&&!loadError&&!fuelError&&!missingRates&&!missingPlans&&hoursBy.size>0&&laborRevenue!==null?laborRevenue-laborKnown:null;
+  const laborEstimate=siteHours>0&&fallbackLaborRate!==null?siteHours*fallbackLaborRate:null;
+  const laborDisplay=splitOK&&laborRevenue!==null?laborRevenue:laborEstimate;
+  const laborProvisional=!splitOK||invoiceNet===null;
+  const laborMargin=!loadError&&!fuelError&&!missingRates&&!missingPlans&&hoursBy.size>0&&laborDisplay!==null?laborDisplay-laborKnown:null;
   const materialMargin=!loadError&&!missingPrices&&!missingQuantities&&used.length>0&&materialRevenue!==null?materialRevenue-materialKnown:null;
   const materialProvisional=invoiceMaterial===null||estimatedBuys>0;
-  return {laborKnown,materialKnown,siteHours,missingRates,missingPrices,missingQuantities,used,hoursBy,revenue,direct,fuelCost,invoiceNet,revenueTotal,revenueSource,splitOK,complete,profit,laborMargin,materialMargin,materialRevenue,materialSource,materialEvidence,materialProvisional,estimatedBuys,estimatedMaterial,estimatedSalesKnown,missingSales,offerTotal,offerSource,offerMaterial,invoiceMaterial,reviewAmbiguous:approved.length>1&&!storedRevenue?.invoiceId||uniqueOffers.size>1&&!offerReview,reviewError};
+  return {laborKnown,materialKnown,siteHours,missingRates,missingPrices,missingQuantities,used,hoursBy,revenue,direct,fuelCost,invoiceNet,revenueTotal,revenueSource,splitOK,complete,profit,laborMargin,laborDisplay,laborProvisional,materialMargin,materialRevenue,materialSource,materialEvidence,materialProvisional,estimatedBuys,estimatedMaterial,estimatedSalesKnown,missingSales,offerTotal,offerSource,offerMaterial,invoiceMaterial,reviewAmbiguous:approved.length>1&&!storedRevenue?.invoiceId||uniqueOffers.size>1&&!offerReview,reviewError};
  }
  const summaries=tab==="sites"?sites.map(s=>({s,m:summarize(String(s.id))})):[];
  const m=selected?summaries.find(s=>String(s.s.id)===site)!.m:summarize("");
@@ -280,15 +305,22 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  const analysisRows=[...periodGroups.values()].filter(r=>!site||r.site===site).map(r=>{
   const rate=rates.find(x=>x.id===r.worker)?.rate??null;
   const rev=revenues.find(x=>String(x.data.site)===r.site)?.data;
-  const labor=finite(rev?.labor),mat=finite(rev?.material),other=finite(rev?.other),invoice=finite(rev?.invoiceTotal);
+  const reviews=reviewRows.filter(x=>String(x.baustelle_id)===r.site);
+  const approved=reviews.filter(x=>x.status==="approved"&&x.invoice_path&&finite(x.result?.financial?.invoice_cents)!==null&&x.result?.financial?.invoice_evidence);
+  const actual=rev?.invoiceId?approved.find(x=>String(x.id)===String(rev.invoiceId)):approved.length===1?approved[0]:undefined;
+  const invoice=finite(rev?.invoiceTotal)??(actual?Number(actual.result.financial.invoice_cents)/100:null);
+  const labor=finite(rev?.labor),mat=finite(rev?.material),other=finite(rev?.other);
   const validSplit=labor!==null&&(invoice===null||(mat!==null&&other!==null&&Math.abs(labor+mat+other-invoice)<0.005));
   const share=r.hours/(allSiteHours.get(r.site)||r.hours);
-  const value=!loadError&&!invalidHours&&validSplit&&labor!==null?labor*share:null;
+  const estimate=!validSplit&&fallbackLaborRate!==null;
+  const value=loadError||invalidHours?null:validSplit&&labor!==null?labor*share:estimate?r.hours*fallbackLaborRate!:null;
+  const provisional=estimate||invoice===null||!actual;
+  const pending=reviews.some(x=>x.invoice_path&&x.status!=="approved");
   const cost=rate===null?null:rate*r.hours;
   const fuel=fuelForSite(r.site)*share;
   const result=value!==null&&cost!==null&&!fuelError&&!missingPlans?value-cost-fuel:null;
-  return {...r,rate,value,cost,fuel,result,source:value===null?"Arbeitsumsatz fehlt / nicht aufgeteilt":invoice!==null?"Rechnung + manuelle Aufteilung":"Manuelle Arbeitserlöse (Schätzung)"};
- });
+  return {...r,rate,value,cost,fuel,result,provisional,pending,source:value===null?"Arbeitsumsatz fehlt / nicht aufgeteilt":estimate?"Schätzung: "+fallbackLaborRate+" €/h"+(pending?" · Rechnung nicht freigegeben":""):!provisional?"Rechnung + manuelle Aufteilung":"Manuelle Arbeitserlöse (vorläufig)"};
+ }).sort((a,b)=>(siteOrder.get(a.site)??999999)-(siteOrder.get(b.site)??999999));
  const analysisWorkerName=(id:string)=>id.startsWith("name:")?id.slice(5)+" (nicht zugeordnet)":name(id);
  const analysisWorkers=[...new Set([...workers.filter(w=>norm(w.role)==="worker"&&w.active!==false).map(w=>String(w.id)),...analysisRows.map(r=>r.worker)])].sort((a,b)=>analysisWorkerName(a).localeCompare(analysisWorkerName(b),"de-AT"));
  const sumNullable=(rows:typeof analysisRows,key:"value"|"cost"|"result")=>rows.length>0&&rows.every(r=>r[key]!==null)?rows.reduce((s,r)=>s+(r[key]??0),0):null;
@@ -296,7 +328,7 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   const rows=analysisRows.filter(r=>r.worker===id),hours=rows.reduce((s,r)=>s+r.hours,0),value=sumNullable(rows,"value"),cost=sumNullable(rows,"cost"),result=sumNullable(rows,"result");
   const rate=rates.find(r=>r.id===id);
   const planned=rate?rate.hours*(period==="year"?1:period[0]==="q"?1/4:1/12):null;
-  return {id,rows,hours,value,cost,result,planned,coverage:rows.filter(r=>r.value!==null).reduce((s,r)=>s+r.hours,0)};
+  return {id,rows,hours,value,cost,result,planned,provisional:rows.some(r=>r.provisional&&r.value!==null),coverage:rows.filter(r=>r.value!==null&&!r.provisional).reduce((s,r)=>s+r.hours,0)};
  });
  const selectedAnalysis=workerOverview.find(r=>r.id===workerFilter);
  const analysisHref=(id:string)=>"/ekonomija?tab=profitability&year="+year+"&period="+encodeURIComponent(period)+(id?"&worker="+encodeURIComponent(id):"")+(site?"&site="+encodeURIComponent(site):"");
@@ -331,13 +363,14 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  </section>}
  {tab==="profitability"&&<section style={panel}>
  <h2>Mitarbeiter – Wirtschaftlichkeit</h2>
- <p style={{color:"#aaa"}}>Arbeitsumsatz ohne Material, auf die tatsächlich erfassten Jahresstunden der Baustelle verteilt. Die Monats- und Quartalswerte sind zeitanteilige Zuordnungen, keine periodengerecht bestätigten Rechnungsumsätze. Kein Leistungsurteil über einzelne Personen.</p>
+ <p style={{color:"#aaa"}}>Arbeitsumsatz ohne Material, nach erfassten Stunden aufgeteilt. Ohne belegte Aufteilung gilt 2026 vorläufig 71 €/h. Schätzungen sind keine Rechnungsumsätze. Monats- und Quartalswerte sind zeitanteilig.</p>
  <form style={formStyle}><input type="hidden" name="tab" value="profitability"/><input type="hidden" name="year" value={year}/>
  <Label name="Zeitraum"><select name="period" defaultValue={period} style={field}>{periods.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Label>
  <Label name="Mitarbeiter"><select name="worker" defaultValue={workerFilter} style={field}><option value="">Alle Mitarbeiter</option>{analysisWorkers.map(id=><option key={id} value={id}>{analysisWorkerName(id)}</option>)}</select></Label>
- <Label name="Baustelle"><select name="site" defaultValue={site} style={field}><option value="">Alle Baustellen</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}</option>)}</select></Label><button style={btn}>Anzeigen</button></form>
+ <Label name="Baustelle"><select name="site" defaultValue={site} style={field}><option value="">Alle Baustellen</option>{sites.map(s=><option key={s.id} value={s.id}>{siteOption(s)}</option>)}</select></Label><button style={btn}>Anzeigen</button></form>
  {(loadError||invalidHours>0)&&<p style={{color:"#fbbf24"}}>Arbeitsstunden unvollständig oder ungültig; Ergebnisse nicht bestätigt.</p>}
- <Table heads={["Mitarbeiter","Ist-Stunden","Plan-Stunden (anteilig)","Baustellen","Vollkosten/h","Arbeitskosten","Zugeordneter Arbeitsumsatz","Umsatz/h","Ergebnis*","Marge*","Stunden mit Umsatz"]}>{(selectedAnalysis?[selectedAnalysis]:workerOverview).map(w=><tr key={w.id}><Cell><Link href={analysisHref(w.id)} style={{color:"#60a5fa"}}>{analysisWorkerName(w.id)}</Link></Cell><Cell>{num(w.hours)} h</Cell><Cell>{site||w.planned===null?"—":num(w.planned)+" h"}</Cell><Cell>{w.rows.length}</Cell><Cell>{money(rates.find(r=>r.id===w.id)?.rate??null)}</Cell><Cell>{money(w.cost)}</Cell><Cell>{money(w.value)}</Cell><Cell>{money(w.value!==null&&w.hours>0?w.value/w.hours:null)}</Cell><Cell><strong style={{color:w.result===null?"#aaa":w.result>=0?"#4ade80":"#f87171"}}>{money(w.result)}</strong></Cell><Cell>{w.result!==null&&w.value!==null&&w.value>0?num(w.result/w.value*100)+" %":"—"}</Cell><Cell>{num(w.coverage)} / {num(w.hours)} h</Cell></tr>)}</Table>
+ <p style={{fontSize:12,color:"#aaa"}}>Archiv: neueste zuerst. * Archivdatum fehlt: letzter dokumentierter Arbeitstag, sonst Erstellungsdatum.</p>{site&&<p><Link href={href("sites",site)} style={{color:"#60a5fa"}}>Baustellenkalkulation öffnen</Link> · <Link href={"/rechnungspruefung?site="+site} style={{color:"#60a5fa"}}>Angebot / Rechnung prüfen</Link></p>}
+ <Table heads={["Mitarbeiter","Ist-Stunden","Plan-Stunden (anteilig)","Baustellen","Vollkosten/h","Arbeitskosten","Zugeordneter Arbeitsumsatz","Umsatz/h","Ergebnis*","Marge*","Stunden mit bestätigtem Umsatz"]}>{(selectedAnalysis?[selectedAnalysis]:workerOverview).map(w=><tr key={w.id}><Cell><Link href={analysisHref(w.id)} style={{color:"#60a5fa"}}>{analysisWorkerName(w.id)}</Link></Cell><Cell>{num(w.hours)} h</Cell><Cell>{site||w.planned===null?"—":num(w.planned)+" h"}</Cell><Cell>{w.rows.length}</Cell><Cell>{money(rates.find(r=>r.id===w.id)?.rate??null)}</Cell><Cell>{money(w.cost)}</Cell><Cell>{money(w.value)}{w.provisional&&<div style={{color:"#fbbf24",fontSize:11}}>Vorläufig / geschätzt</div>}</Cell><Cell>{money(w.value!==null&&w.hours>0?w.value/w.hours:null)}</Cell><Cell><strong style={{color:w.result===null?"#aaa":w.result>=0?"#4ade80":"#f87171"}}>{money(w.result)}</strong>{w.provisional&&w.result!==null&&<div style={{color:"#fbbf24",fontSize:11}}>Vorläufig</div>}</Cell><Cell>{w.result!==null&&w.value!==null&&w.value>0?num(w.result/w.value*100)+" %":"—"}</Cell><Cell>{num(w.coverage)} / {num(w.hours)} h</Cell></tr>)}</Table>
  <p style={{color:"#aaa",fontSize:12}}>* Kalkulatorisches Arbeitsergebnis nach Vollkosten und direkt zugeordnetem Kraftstoff. Kein Gesamtgewinn der Baustelle. Material, übrige Einzelkosten und nicht gedeckte Kapazität sind nicht enthalten. Fehlende Erlöse oder Stundensätze bleiben offen, nicht null Euro. Verwaltungskosten bleiben in Gemeinkosten; nicht zugeordnete Mitarbeiter und Admin-Stunden werden nicht als kostenlose Arbeitsleistung gewertet.</p>
  {selectedAnalysis&&<><h3>{analysisWorkerName(selectedAnalysis.id)} – Baustellen</h3><Link href={analysisHref("")} style={{color:"#60a5fa"}}>← Alle Mitarbeiter</Link>
  <Table heads={["Baustelle","Stunden","Arbeitskosten","Arbeitsumsatz (Anteil)","Kraftstoff (Anteil)","Ergebnis*","Datenbasis"]}>{selectedAnalysis.rows.map(r=><tr key={r.site}><Cell><Link href={href("sites",r.site)} style={{color:"#60a5fa"}}>{siteName(r.site)}</Link></Cell><Cell>{num(r.hours)} h</Cell><Cell>{money(r.cost)}</Cell><Cell>{money(r.value)}</Cell><Cell>{money(r.fuel)}</Cell><Cell>{money(r.result)}</Cell><Cell>{r.source}</Cell></tr>)}</Table>
@@ -366,11 +399,11 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  {tab==="prices"&&<section style={panel}><h2>Materialpreise</h2><p style={{color:"#aaa"}}>Steffi erfasst den tatsächlichen Netto-Einkaufspreis je Einheit. Fehlende Preise werden nicht als null gerechnet. Eine erneute Eingabe aktualisiert den Jahrespreis.</p>
  <form action={save} style={formStyle}><Hidden year={year} kind="price"/><Label name="Katalogartikel"><select name="material" style={field}><option value="">Freier Artikel</option>{catalog.map(c=><option key={c.id} value={c.id}>{c.naziv} ({c.jedinica})</option>)}</select></Label><Label name="Bezeichnung des freien Artikels"><input name="name" style={field}/></Label><Label name="Einheit"><input name="unit" placeholder="Stk., Sack, kg..." required style={field}/></Label><Label name="Netto EUR / Einheit"><input name="price" type="number" min="0" step="0.0001" required style={field}/></Label><button style={btn}>Preis speichern</button></form>
  <Table heads={["Artikel","Einheit","Nettopreis"]}>{prices.filter(r=>!r.data.entry).map(r=><tr key={r.id}><Cell>{catalog.find(c=>String(c.id)===r.data.material)?.naziv||r.data.name||r.data.material}</Cell><Cell>{r.data.unit}</Cell><Cell>{num(r.data.price)} €</Cell></tr>)}</Table></section>}
- {tab==="sites"&&<section style={panel}><h2>Baustellen</h2>{!selected?<><p style={{color:"#aaa"}}>Von der ältesten zur neuesten Baustelle. Übersicht für {year}. Baustelle für die Detailkalkulation auswählen.</p>{siteError&&<p style={{color:"#fbbf24"}}>Daten sind nicht vollständig geladen.</p>}
- <Table heads={["Baustelle","Nettoerlös / Quelle","Mitarbeiter","Material Einkauf","Material Verkauf / Quelle","Kraftstoff","Sonstige Kosten","Ergebnis Arbeit","Ergebnis Material","Ergebnis","Fehlt"]}>{summaries.map(({s,m})=><tr key={s.id}><Cell><Link href={href("sites",String(s.id))} style={{color:"#60a5fa",fontWeight:600}}>{s.naziv}</Link><div style={{color:"#888",fontSize:11}}>{String(s.created_at||"").slice(0,10)}</div></Cell><Cell>{money(m.revenueTotal)}<div style={{fontSize:11,color:"#aaa"}}>{m.revenueSource}</div></Cell><Cell>{m.hoursBy.size?money(m.laborKnown):"—"}{m.missingRates?" *":""}</Cell><Cell>{m.used.some(r=>r.cost!==null)?money(m.materialKnown):"—"}{m.missingPrices?" *":""}{m.estimatedBuys>0&&<div style={{color:"#fbbf24",fontSize:11}}>Teilweise geschätzt</div>}</Cell><Cell>{money(m.materialRevenue)}<div style={{fontSize:11,color:m.materialProvisional?"#fbbf24":"#aaa"}}>{m.materialSource}</div></Cell><Cell>{money(m.fuelCost)}</Cell><Cell>{money(m.direct-m.fuelCost)}</Cell><Cell>{money(m.laborMargin)}</Cell><Cell>{money(m.materialMargin)}{m.materialMargin!==null&&m.materialProvisional&&<div style={{color:"#fbbf24",fontSize:11}}>Vorläufig</div>}</Cell><Cell><strong style={{color:m.profit===null?"#aaa":m.profit>=0?"#4ade80":"#f87171"}}>{money(m.profit)}</strong></Cell><Cell><span style={{color:"#fbbf24"}}>{[!m.revenueTotal&&m.revenueTotal!==0?"Rechnung":null,m.missingRates?m.missingRates+" Stundensätze":null,m.missingPrices?m.missingPrices+" Preise":null,m.missingQuantities?"Menge":null].filter(Boolean).join(", ")||"—"}</span></Cell></tr>)}</Table><p style={{fontSize:12,color:"#aaa"}}>* Teilkosten; — bedeutet fehlende Angaben. Ergebnis ist eine vorläufige Kalkulation, kein bestätigter Buchhaltungsabschluss.</p></>:<>
+ {tab==="sites"&&<section style={panel}><h2>Baustellen</h2>{!selected?<><p style={{color:"#aaa"}}>Archivierte Baustellen nach Archivdatum, neueste zuerst. Ohne Archivdatum: letzter dokumentierter Arbeitstag, sonst Erstellungsdatum. Aktive Baustellen danach. Übersicht für {year}.</p>{siteError&&<p style={{color:"#fbbf24"}}>Daten sind nicht vollständig geladen.</p>}
+ <Table heads={["Baustelle","Nettoerlös / Quelle","Mitarbeiter","Material Einkauf","Material Verkauf / Quelle","Kraftstoff","Sonstige Kosten","Ergebnis Arbeit","Ergebnis Material","Ergebnis","Fehlt"]}>{summaries.map(({s,m})=><tr key={s.id}><Cell><Link href={href("sites",String(s.id))} style={{color:"#60a5fa",fontWeight:600}}>{s.naziv}</Link><div style={{color:"#888",fontSize:11}}>{siteDate(s).day} · {siteDate(s).source}</div></Cell><Cell>{money(m.revenueTotal)}<div style={{fontSize:11,color:"#aaa"}}>{m.revenueSource}</div></Cell><Cell>{m.hoursBy.size?money(m.laborKnown):"—"}{m.missingRates?" *":""}</Cell><Cell>{m.used.some(r=>r.cost!==null)?money(m.materialKnown):"—"}{m.missingPrices?" *":""}{m.estimatedBuys>0&&<div style={{color:"#fbbf24",fontSize:11}}>Teilweise geschätzt</div>}</Cell><Cell>{money(m.materialRevenue)}<div style={{fontSize:11,color:m.materialProvisional?"#fbbf24":"#aaa"}}>{m.materialSource}</div></Cell><Cell>{money(m.fuelCost)}</Cell><Cell>{money(m.direct-m.fuelCost)}</Cell><Cell>{money(m.laborMargin)}{m.laborProvisional&&m.laborMargin!==null&&<div style={{color:"#fbbf24",fontSize:11}}>Vorläufig</div>}</Cell><Cell>{money(m.materialMargin)}{m.materialMargin!==null&&m.materialProvisional&&<div style={{color:"#fbbf24",fontSize:11}}>Vorläufig</div>}</Cell><Cell><strong style={{color:m.profit===null?"#aaa":m.profit>=0?"#4ade80":"#f87171"}}>{money(m.profit)}</strong></Cell><Cell><span style={{color:"#fbbf24"}}>{[!m.revenueTotal&&m.revenueTotal!==0?"Rechnung":null,m.missingRates?m.missingRates+" Stundensätze":null,m.missingPrices?m.missingPrices+" Preise":null,m.missingQuantities?"Menge":null].filter(Boolean).join(", ")||"—"}</span></Cell></tr>)}</Table><p style={{fontSize:12,color:"#aaa"}}>* Teilkosten; — bedeutet fehlende Angaben. Ergebnis ist eine vorläufige Kalkulation, kein bestätigter Buchhaltungsabschluss.</p></>:<>
  <Link href={href("sites")} style={{color:"#60a5fa"}}>← Alle Baustellen</Link><h3 style={{fontSize:22}}>{selected.naziv}</h3>
- <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:8}}>{[["Nettoerlös – "+m.revenueSource,money(revenueTotal)],["Personalkosten (bekannt)",money(laborKnown)],["Material Einkauf (bekannt)",money(used.some(r=>r.cost!==null)?materialKnown:null)],["Material Verkauf – "+m.materialSource,money(m.materialRevenue)],["Kraftstoff (zugeordnet)",money(m.fuelCost)],["Ergebnis Arbeit",money(m.laborMargin)],["Ergebnis Material"+(m.materialProvisional?" (vorläufig)":""),money(m.materialMargin)],["Ergebnis (kalkulatorisch)",money(profit)]].map(([k,v])=><div key={k} style={{...panel,background:"#080808"}}><small>{k}</small><div style={{fontSize:22,marginTop:8}}>{v}</div></div>)}</div>
- <h3>Rechnungsprüfung</h3>
+ <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:8}}>{[["Nettoerlös – "+m.revenueSource,money(revenueTotal)],["Personalkosten (bekannt)",money(laborKnown)],["Material Einkauf (bekannt)",money(used.some(r=>r.cost!==null)?materialKnown:null)],["Material Verkauf – "+m.materialSource,money(m.materialRevenue)],["Kraftstoff (zugeordnet)",money(m.fuelCost)],["Arbeitserlös"+(m.laborProvisional?" (vorläufig)":""),money(m.laborDisplay)],["Ergebnis Arbeit"+(m.laborProvisional?" (vorläufig)":""),money(m.laborMargin)],["Ergebnis Material"+(m.materialProvisional?" (vorläufig)":""),money(m.materialMargin)],["Ergebnis (kalkulatorisch)",money(profit)]].map(([k,v])=><div key={k} style={{...panel,background:"#080808"}}><small>{k}</small><div style={{fontSize:22,marginTop:8}}>{v}</div></div>)}</div>
+ <h3>Rechnungsprüfung</h3>{reviewRows.filter(r=>String(r.baustelle_id)===site&&r.status!=="approved"&&(r.invoice_path||r.offer_path)).map(r=><p key={r.id} style={{color:"#fbbf24"}}>{r.invoice_name||r.offer_name} – {r.status==="draft"?"Entwurf, noch nicht verglichen":r.status==="completed"?"Verglichen, nicht freigegeben":"Noch nicht freigegeben"}. <Link href={"/rechnungspruefung?site="+site} style={{color:"#60a5fa"}}>Jetzt prüfen</Link></p>)}
  <form action={save} style={formStyle}><Hidden year={year} kind="site"/><input type="hidden" name="site" value={site}/><Label name="Freigegebene Rechnung – Nettobetrag"><select name="invoice" style={field} defaultValue={revenue?.invoiceId||""}><option value="">Manuelle Eingabe (ohne Rechnung)</option>{revenue?.invoiceId&&!invoices.some(i=>i.id===revenue.invoiceId)&&<option value={revenue.invoiceId} disabled>{revenue.invoiceName} – gespeicherter Betrag</option>}{invoices.map(i=><option key={i.id} value={i.id}>{i.invoice_name} | {money(Number(i.result.financial.invoice_cents)/100)} | {String(i.approved_at||"").slice(0,10)}</option>)}</select></Label><Label name="Nettoerlös Arbeit (€)"><input name="labor" type="number" step="0.01" min="0" defaultValue={revenue?.labor??""} style={field}/></Label><Label name="Material netto laut Rechnung / manuelle Erlöse (€)"><input name="material" type="number" step="0.01" min="0" defaultValue={revenue?.material??""} style={field}/></Label><Label name="Sonstige Nettoerlöse (€)"><input name="other" type="number" step="0.01" min="0" defaultValue={revenue?.other??""} style={field}/></Label><Label name="Angebot gesamt netto (€)"><input name="offerTotal" type="number" step="0.01" min="0" defaultValue={revenue?.offerTotal??""} style={field}/></Label><Label name="Material netto laut Angebot (€)"><input name="offerMaterial" type="number" step="0.01" min="0" defaultValue={revenue?.offerMaterial??""} style={field}/></Label><Label name="Angebotsquelle / Nummer"><input name="offerReference" defaultValue={revenue?.offerReference??""} style={field}/></Label><button style={btn}>Rechnung / Angebot speichern</button></form>
  <p style={{color:"#aaa"}}>{revenue?.invoiceId?"Gespeicherte Rechnung: "+revenue.invoiceName+" · "+money(invoiceNet):"Noch keine Rechnung übernommen."} <Link href={"/rechnungspruefung?site="+site} style={{color:"#60a5fa"}}>Rechnungsprüfung</Link></p>
  {!m.splitOK&&<p style={{color:"#fbbf24"}}>Für das getrennte Arbeitsergebnis fehlt eine vollständige, zur Rechnung bzw. zum Angebot passende Aufteilung. Eine belegte Materialsumme wird separat verwendet; ohne Beleg ist das Materialergebnis vorläufig.</p>}
