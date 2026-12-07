@@ -86,10 +86,10 @@ async function remove(f:FormData){
 }
 function Delete({id}:{id:number}){return <form action={remove}><input type="hidden" name="id" value={id}/><button style={{...btn,background:"#702222",padding:"5px 8px"}}>Löschen</button></form>;}
 function Hidden({year,kind}:{year:number,kind:string}){return <><input type="hidden" name="year" value={year}/><input type="hidden" name="kind" value={kind}/></>;}
-export default async function EkonomijaPage({searchParams}:{searchParams:Promise<{year?:string;site?:string;tab?:string;section?:string}>}){
+export default async function EkonomijaPage({searchParams}:{searchParams:Promise<{year?:string;site?:string;tab?:string;section?:string;worker?:string;period?:string}>}){
  const admin=await getVerifiedAdmin();if(!admin)redirect("/dashboard");
  const params=await searchParams,year=yearOf(params.year),site=/^\d+$/.test(params.site||"")?String(params.site):"";
- const tab=["sites","workers","fixed","prices"].includes(params.tab||"")?String(params.tab):"sites";
+ const tab=["sites","workers","fixed","prices","profitability"].includes(params.tab||"")?String(params.tab):"sites";
  const section=["cars","fixed","extra"].includes(params.section||"")?String(params.section):"cars";
  const [rr,ww,ss,mm,cc]=await Promise.all([
   db.from(table).select("id,kind,data").eq("year",year).order("id",{ascending:false}).limit(1000),
@@ -101,6 +101,17 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  if(rr.error||ww.error||ss.error||mm.error||cc.error)return <main style={{background:"#000",color:"#fff",minHeight:"100vh",padding:16}}><Link href="/dashboard">← Dashboard</Link><p>Finanzdaten konnten nicht geladen werden. Bitte erneut versuchen.</p></main>;
  const records:Row[]=rr.data||[],workers:Row[]=ww.data||[],sites:Row[]=ss.data||[],catalog:Row[]=mm.data||[],cars:Row[]=cc.data||[];
  const name=(id:unknown)=>workers.find(w=>String(w.id)===String(id))?.name||String(id);
+ function workerKey(h:Row){
+  if(h.worker_id!=null&&String(h.worker_id)!=="")return String(h.worker_id);
+  const label=norm(h.radnik).replace(/\s+/g," ");
+  const exact=workers.filter(w=>norm(w.name).replace(/\s+/g," ")===label);
+  if(exact.length===1)return String(exact[0].id);
+  if(exact.length===0&&label.length>=3&&!label.includes(" ")){
+   const prefix=workers.filter(w=>norm(w.name).startsWith(label));
+   if(prefix.length===1)return String(prefix[0].id);
+  }
+  return "name:"+String(h.radnik||"Unbekannt");
+ }
  const siteName=(id:unknown)=>sites.find(s=>String(s.id)===String(id))?.naziv||String(id);
  const expenses=records.filter(r=>r.kind==="expense");
  const fuelRows:Row[]=[];let fuelError=false;
@@ -158,6 +169,13 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   const rows:Row[]=[];for(let lo=0;lo<30000;lo+=1000){const res=await query(lo,lo+999);if(res.error)return {rows,error:true};rows.push(...(res.data||[]));if((res.data||[]).length<1000)return {rows,error:false};}return {rows,error:true};
  }
  let allHours:Row[]=[],allSiteMaterial:Row[]=[],allRooms:Row[]=[],allRoomMaterial:Row[]=[],loadError=false;
+ let productivityRows:Row[]=[],productivityError=false;
+ if(tab==="profitability"){
+  const [hh,pp]=await Promise.all([
+   paged((lo,hi)=>db.from("baustelle_hours").select("id,baustelle_id,worker_id,radnik,sati,ukupno_sati,tip_unosa,datum").gte("datum",from).lt("datum",to).order("id").range(lo,hi)),
+   paged((lo,hi)=>db.from("produktivnost").select("id,baustelle_id,radnik,datum,pozicija,posao,opis_posla,kolicina,jedinica").gte("datum",from).lt("datum",to).order("id").range(lo,hi))
+  ]);allHours=hh.rows;loadError=hh.error;productivityRows=pp.rows;productivityError=pp.error;
+ }
  if(tab==="sites"){
   const [hh,bb,rooms,rm]=await Promise.all([
    paged((lo,hi)=>db.from("baustelle_hours").select("id,baustelle_id,worker_id,radnik,sati,ukupno_sati,tip_unosa").gte("datum",from).lt("datum",to).order("id").range(lo,hi)),
@@ -175,7 +193,7 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
   const direct=expenses.filter(r=>r.data.scope==="site"&&r.data.site===id).reduce((s,r)=>s+annual(r.data),0)+fuelCost;
   for(const h of allHours.filter(r=>String(r.baustelle_id)===id)){
    if(norm(h.tip_unosa)&&norm(h.tip_unosa)!=="rad")continue;const q=finite(h.ukupno_sati??h.sati);if(q===null){missingQuantities++;continue;}
-   const wid=h.worker_id?String(h.worker_id):"name:"+String(h.radnik);hoursBy.set(wid,(hoursBy.get(wid)||0)+q);siteHours+=q;
+   const wid=workerKey(h);hoursBy.set(wid,(hoursBy.get(wid)||0)+q);siteHours+=q;
   }
   for(const [wid,h] of hoursBy){const r=rates.find(r=>r.id===wid);if(r?.rate!=null)laborKnown+=h*r.rate;else missingRates++;}
   const rows=[...allSiteMaterial.filter(r=>String(r.baustelle_id)===id).map(r=>({...r,entry:"site:"+r.id})),...allRoomMaterial.filter(r=>roomToSite.get(String(r.room_id))===id).map(r=>({...r,entry:"room:"+r.id}))] as Row[];
@@ -202,6 +220,45 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  const m=selected?summaries.find(s=>String(s.s.id)===site)!.m:summarize("");
  const {laborKnown,materialKnown,siteHours,missingRates,missingPrices,missingQuantities,used,hoursBy,revenue,direct,invoiceNet,revenueTotal,complete,profit}=m;
  const siteError=loadError;
+ const periods=[["year","Ganzes Jahr"],...Array.from({length:12},(_,i)=>["m"+(i+1),new Date(2026,i,15).toLocaleString("de-AT",{month:"long"})]),...Array.from({length:4},(_,i)=>["q"+(i+1),(i+1)+". Quartal"])];
+ const period=periods.some(p=>p[0]===params.period)?String(params.period):"year";
+ const inPeriod=(date:unknown)=>{const month=Number(String(date).slice(5,7));return month>=1&&month<=12&&(period==="year"||(period[0]==="m"?month===Number(period.slice(1)):Math.ceil(month/3)===Number(period.slice(1))));};
+ const workerFilter=String(params.worker||"");
+ const allSiteHours=new Map<string,number>(),periodGroups=new Map<string,{worker:string;site:string;hours:number}>();
+ let invalidHours=0;
+ if(tab==="profitability")for(const h of allHours){
+  if(norm(h.tip_unosa)&&norm(h.tip_unosa)!=="rad")continue;
+  const q=finite(h.ukupno_sati??h.sati),sid=String(h.baustelle_id),wid=workerKey(h);
+  if(q===null){invalidHours++;continue;}if(q===0)continue;
+  allSiteHours.set(sid,(allSiteHours.get(sid)||0)+q);
+  if(!inPeriod(h.datum))continue;
+  const key=wid+"|"+sid,old=periodGroups.get(key);
+  periodGroups.set(key,{worker:wid,site:sid,hours:(old?.hours||0)+q});
+ }
+ const analysisRows=[...periodGroups.values()].filter(r=>!site||r.site===site).map(r=>{
+  const rate=rates.find(x=>x.id===r.worker)?.rate??null;
+  const rev=revenues.find(x=>String(x.data.site)===r.site)?.data;
+  const labor=finite(rev?.labor),mat=finite(rev?.material),other=finite(rev?.other),invoice=finite(rev?.invoiceTotal);
+  const validSplit=labor!==null&&(invoice===null||(mat!==null&&other!==null&&Math.abs(labor+mat+other-invoice)<0.005));
+  const share=r.hours/(allSiteHours.get(r.site)||r.hours);
+  const value=!loadError&&!invalidHours&&validSplit&&labor!==null?labor*share:null;
+  const cost=rate===null?null:rate*r.hours;
+  const fuel=fuelForSite(r.site)*share;
+  const result=value!==null&&cost!==null&&!fuelError&&!missingPlans?value-cost-fuel:null;
+  return {...r,rate,value,cost,fuel,result,source:value===null?"Arbeitsumsatz fehlt / nicht aufgeteilt":invoice!==null?"Rechnung + manuelle Aufteilung":"Manuelle Arbeitserlöse (Schätzung)"};
+ });
+ const analysisWorkerName=(id:string)=>id.startsWith("name:")?id.slice(5)+" (nicht zugeordnet)":name(id);
+ const analysisWorkers=[...new Set([...workers.filter(w=>norm(w.role)==="worker"&&w.active!==false).map(w=>String(w.id)),...analysisRows.map(r=>r.worker)])].sort((a,b)=>analysisWorkerName(a).localeCompare(analysisWorkerName(b),"de-AT"));
+ const sumNullable=(rows:typeof analysisRows,key:"value"|"cost"|"result")=>rows.length>0&&rows.every(r=>r[key]!==null)?rows.reduce((s,r)=>s+(r[key]??0),0):null;
+ const workerOverview=analysisWorkers.map(id=>{
+  const rows=analysisRows.filter(r=>r.worker===id),hours=rows.reduce((s,r)=>s+r.hours,0),value=sumNullable(rows,"value"),cost=sumNullable(rows,"cost"),result=sumNullable(rows,"result");
+  const rate=rates.find(r=>r.id===id);
+  const planned=rate?rate.hours*(period==="year"?1:period[0]==="q"?1/4:1/12):null;
+  return {id,rows,hours,value,cost,result,planned,coverage:rows.filter(r=>r.value!==null).reduce((s,r)=>s+r.hours,0)};
+ });
+ const selectedAnalysis=workerOverview.find(r=>r.id===workerFilter);
+ const analysisHref=(id:string)=>"/ekonomija?tab=profitability&year="+year+"&period="+encodeURIComponent(period)+(id?"&worker="+encodeURIComponent(id):"")+(site?"&site="+encodeURIComponent(site):"");
+
  let invoices:Row[]=[];
  if(selected){const inv=await db.from("invoice_review_requests").select("id,invoice_name,result,approved_at,invoice_path").eq("baustelle_id",Number(site)).eq("status","approved").order("approved_at",{ascending:false}).limit(1000);
   if(!inv.error)invoices=(inv.data||[]).filter(r=>r.invoice_path&&finite(r.result?.financial?.invoice_cents)!==null&&r.result?.financial?.invoice_evidence);
@@ -217,8 +274,8 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  }
  return <main style={{minHeight:"100dvh",background:"#000",color:"#fff",padding:16,maxWidth:1400,margin:"auto"}}>
  <Link href="/dashboard" style={{color:"#60a5fa"}}>← Dashboard</Link><h1 style={{color:"#ff7900",fontSize:26}}>Wirtschaft</h1>
- <nav style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,margin:"14px 0"}}>{[["sites","Baustellen"],["workers","Personalkosten"],["fixed","Firmenkosten"]].map(([key,label])=><Link key={key} href={href(key)} style={{...btn,background:tab===key||key==="sites"&&tab==="prices"?"#d97706":"#202020",border:"1px solid #444",textDecoration:"none",textAlign:"center",fontWeight:600,padding:14}}>{label}</Link>)}</nav>
- <form style={formStyle}><input type="hidden" name="tab" value={tab}/>{tab==="fixed"&&<input type="hidden" name="section" value={section}/>}{site&&<input type="hidden" name="site" value={site}/>}<Label name="Abrechnungsjahr"><input name="year" type="number" defaultValue={year} min={2000} max={2100} style={{...field,width:95}}/></Label><button style={btn}>Anzeigen</button>{(tab==="sites"||tab==="prices")&&<Link href={href(tab==="prices"?"sites":"prices")} style={{...btn,textDecoration:"none",background:"#333"}}>{tab==="prices"?"← Baustellen":"Materialpreise – Steffi"}</Link>}</form>
+ <nav style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,margin:"14px 0"}}>{[["sites","Baustellen"],["workers","Personalkosten"],["fixed","Firmenkosten"],["profitability","Wirtschaftlichkeit"]].map(([key,label])=><Link key={key} href={href(key)} style={{...btn,background:tab===key||key==="sites"&&tab==="prices"?"#d97706":"#202020",border:"1px solid #444",textDecoration:"none",textAlign:"center",fontWeight:600,padding:14}}>{label}</Link>)}</nav>
+ <form style={formStyle}><input type="hidden" name="tab" value={tab}/>{tab==="profitability"&&<><input type="hidden" name="period" value={period}/><input type="hidden" name="worker" value={workerFilter}/></>}{tab==="fixed"&&<input type="hidden" name="section" value={section}/>}{site&&<input type="hidden" name="site" value={site}/>}<Label name="Abrechnungsjahr"><input name="year" type="number" defaultValue={year} min={2000} max={2100} style={{...field,width:95}}/></Label><button style={btn}>Anzeigen</button>{(tab==="sites"||tab==="prices")&&<Link href={href(tab==="prices"?"sites":"prices")} style={{...btn,textDecoration:"none",background:"#333"}}>{tab==="prices"?"← Baustellen":"Materialpreise – Steffi"}</Link>}</form>
  {tab!=="sites"&&tab!=="prices"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,marginBottom:14}}>{[["Erfasste Jahreskosten",money(totalExpenses)],["Gemeinkosten",money(general)],["Geplante produktive Stunden",num(totalHours)+" h"],["Gemeinkosten je Stunde",money(overhead)]].map(([k,v])=><div key={k} style={{...panel,marginBottom:0}}><small style={{color:"#aaa"}}>{k}</small><div style={{fontSize:23,marginTop:8}}>{v}</div></div>)}</div>}
  {warnings.map(w=><p key={w} style={{color:"#fbbf24",fontSize:13}}>{w}</p>)}
  {tab==="fixed"&&<section style={panel}><h2>Firmenkosten</h2>
@@ -230,8 +287,24 @@ export default async function EkonomijaPage({searchParams}:{searchParams:Promise
  <Table heads={["Bezeichnung","Betrag","Zeitraum",...(section==="cars"?["Fahrzeug"]:[]),"Jährlich","Status",""]}>{visibleExpenses.map(r=><tr key={r.id}><Cell>{r.data.name}{r.data.category!=="Manueller Eintrag"&&<div style={{fontSize:12,color:"#aaa"}}>{categoryLabel(r.data.category)}</div>}</Cell><Cell>{money(Number(r.data.amount))}</Cell><Cell>{frequencyLabel(r.data.frequency)}</Cell>{section==="cars"&&<Cell>{cars.find(car=>String(car.id)===String(r.data.car))?.name||"—"}</Cell>}<Cell>{money(annual(r.data))}</Cell><Cell>{r.data.estimated?"Geschätzt":"Erfasst"}</Cell><Cell><Delete id={r.id}/></Cell></tr>)}</Table>{!visibleExpenses.length&&<p>Noch keine manuell erfassten Kosten.</p>}
  {section==="cars"&&<><h3 style={{marginTop:18}}>Tank- und Ladehistorie</h3><p>Gesamt im Jahr {year}: {money(fuelTotal)} {fuelError?"(unvollständig)":""}</p><Table heads={["Datum","Fahrzeug","Mitarbeiter","Kraftstoff","Menge","Bezahlt"]}>{fuelRows.map(r=><tr key={r.id}><Cell>{new Date(r.created_at).toLocaleString("de-AT",{timeZone:"Europe/Vienna"})}</Cell><Cell>{r.car_name} {r.plate}</Cell><Cell>{r.worker_name}</Cell><Cell>{fuelLabels.de[r.fuel as keyof typeof fuelLabels.de]||r.fuel}</Cell><Cell>{num(Number(r.quantity))} {r.unit}</Cell><Cell>{money(Number(r.amount))}</Cell></tr>)}</Table>{!fuelRows.length&&<p>Keine Tankmeldungen vorhanden.</p>}</>}
  </section>}
+ {tab==="profitability"&&<section style={panel}>
+ <h2>Mitarbeiter – Wirtschaftlichkeit</h2>
+ <p style={{color:"#aaa"}}>Arbeitsumsatz ohne Material, auf die tatsächlich erfassten Jahresstunden der Baustelle verteilt. Die Monats- und Quartalswerte sind zeitanteilige Zuordnungen, keine periodengerecht bestätigten Rechnungsumsätze. Kein Leistungsurteil über einzelne Personen.</p>
+ <form style={formStyle}><input type="hidden" name="tab" value="profitability"/><input type="hidden" name="year" value={year}/>
+ <Label name="Zeitraum"><select name="period" defaultValue={period} style={field}>{periods.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Label>
+ <Label name="Mitarbeiter"><select name="worker" defaultValue={workerFilter} style={field}><option value="">Alle Mitarbeiter</option>{analysisWorkers.map(id=><option key={id} value={id}>{analysisWorkerName(id)}</option>)}</select></Label>
+ <Label name="Baustelle"><select name="site" defaultValue={site} style={field}><option value="">Alle Baustellen</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}</option>)}</select></Label><button style={btn}>Anzeigen</button></form>
+ {(loadError||invalidHours>0)&&<p style={{color:"#fbbf24"}}>Arbeitsstunden unvollständig oder ungültig; Ergebnisse nicht bestätigt.</p>}
+ <Table heads={["Mitarbeiter","Ist-Stunden","Plan-Stunden (anteilig)","Baustellen","Vollkosten/h","Arbeitskosten","Zugeordneter Arbeitsumsatz","Umsatz/h","Ergebnis*","Marge*","Stunden mit Umsatz"]}>{(selectedAnalysis?[selectedAnalysis]:workerOverview).map(w=><tr key={w.id}><Cell><Link href={analysisHref(w.id)} style={{color:"#60a5fa"}}>{analysisWorkerName(w.id)}</Link></Cell><Cell>{num(w.hours)} h</Cell><Cell>{site||w.planned===null?"—":num(w.planned)+" h"}</Cell><Cell>{w.rows.length}</Cell><Cell>{money(rates.find(r=>r.id===w.id)?.rate??null)}</Cell><Cell>{money(w.cost)}</Cell><Cell>{money(w.value)}</Cell><Cell>{money(w.value!==null&&w.hours>0?w.value/w.hours:null)}</Cell><Cell><strong style={{color:w.result===null?"#aaa":w.result>=0?"#4ade80":"#f87171"}}>{money(w.result)}</strong></Cell><Cell>{w.result!==null&&w.value!==null&&w.value>0?num(w.result/w.value*100)+" %":"—"}</Cell><Cell>{num(w.coverage)} / {num(w.hours)} h</Cell></tr>)}</Table>
+ <p style={{color:"#aaa",fontSize:12}}>* Kalkulatorisches Arbeitsergebnis nach Vollkosten und direkt zugeordnetem Kraftstoff. Kein Gesamtgewinn der Baustelle. Material, übrige Einzelkosten und nicht gedeckte Kapazität sind nicht enthalten. Fehlende Erlöse oder Stundensätze bleiben offen, nicht null Euro. Verwaltungskosten bleiben in Gemeinkosten; nicht zugeordnete Mitarbeiter und Admin-Stunden werden nicht als kostenlose Arbeitsleistung gewertet.</p>
+ {selectedAnalysis&&<><h3>{analysisWorkerName(selectedAnalysis.id)} – Baustellen</h3><Link href={analysisHref("")} style={{color:"#60a5fa"}}>← Alle Mitarbeiter</Link>
+ <Table heads={["Baustelle","Stunden","Arbeitskosten","Arbeitsumsatz (Anteil)","Kraftstoff (Anteil)","Ergebnis*","Datenbasis"]}>{selectedAnalysis.rows.map(r=><tr key={r.site}><Cell><Link href={href("sites",r.site)} style={{color:"#60a5fa"}}>{siteName(r.site)}</Link></Cell><Cell>{num(r.hours)} h</Cell><Cell>{money(r.cost)}</Cell><Cell>{money(r.value)}</Cell><Cell>{money(r.fuel)}</Cell><Cell>{money(r.result)}</Cell><Cell>{r.source}</Cell></tr>)}</Table>
+ <h3>Erfasste Leistungen</h3>{productivityError&&<p style={{color:"#fbbf24"}}>Leistungsdaten unvollständig.</p>}
+ <Table heads={["Datum","Baustelle","Position / Leistung","Menge","Einheit"]}>{productivityRows.filter(r=>workerKey(r)===selectedAnalysis.id&&inPeriod(r.datum)&&(!site||String(r.baustelle_id)===site)).sort((a,b)=>String(b.datum).localeCompare(String(a.datum))).map(r=><tr key={r.id}><Cell>{r.datum}</Cell><Cell>{siteName(r.baustelle_id)}</Cell><Cell>{[r.pozicija,r.posao,r.opis_posla].filter(Boolean).join(" · ")}</Cell><Cell>{r.kolicina??"—"}</Cell><Cell>{r.jedinica||"—"}</Cell></tr>)}</Table>
+ <p style={{fontSize:12,color:"#aaa"}}>Leistungen sind dokumentiert, aber ohne verifizierten Arbeitspreis nicht einzeln bewertet. Teamleistungen werden nicht doppelt als Umsatz erfasst.</p></>}
+ </section>}
  {tab==="workers"&&<section style={panel}><h2>Personalkosten</h2><p style={{color:"#aaa"}}>Für jeden Mitarbeiter den direkten Stundensatz, die Anzahl der Gehälter, das Jahresgehalt und die tatsächlichen Arbeitgeberkosten getrennt erfassen. Der Vollkostensatz enthält zugeordnete Kosten und Gemeinkosten.</p>
- <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:10}}>{workers.filter(w=>norm(w.role)==="worker"&&(w.active!==false||plans.some(p=>p.data.worker===String(w.id))||workerExpenses.some(e=>e.data.workers.includes(String(w.id))))).map(w=>{const rate=rates.find(r=>r.id===String(w.id));const extras=workerExpenses.filter(e=>e.data.workers.includes(String(w.id)));return <div key={w.id} style={{...panel,marginBottom:0,background:"#0b0b0b"}}><h3>{w.name} {w.active===false?"(inaktiv)":""}</h3><p style={{fontSize:20,color:rate?"#fff":"#fbbf24"}}>{rate?money(rate.rate)+"/h – Vollkostensatz":"Nicht kalkuliert"}</p>
+ <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,340px),1fr))",gap:10}}>{workers.filter(w=>norm(w.role)==="worker"&&(w.active!==false||plans.some(p=>p.data.worker===String(w.id))||workerExpenses.some(e=>e.data.workers.includes(String(w.id))))).map(w=>{const rate=rates.find(r=>r.id===String(w.id));const extras=workerExpenses.filter(e=>e.data.workers.includes(String(w.id)));return <div key={w.id} style={{...panel,marginBottom:0,background:"#0b0b0b"}}><h3>{w.name} {w.active===false?"(inaktiv)":""}</h3><Link href={"/ekonomija?tab=profitability&year="+year+"&worker="+w.id} style={{...btn,display:"inline-block",textDecoration:"none"}}>Wirtschaftlichkeit</Link><p style={{fontSize:20,color:rate?"#fff":"#fbbf24"}}>{rate?money(rate.rate)+"/h – Vollkostensatz":"Nicht kalkuliert"}</p>
  <form action={save} style={{...formStyle,alignItems:"end"}}><Hidden year={year} kind="worker"/><input type="hidden" name="worker" value={w.id}/>
  <Label name="Direkte Kosten je Arbeitsstunde (€)"><input name="hourlyCost" type="number" min="0" step="0.01" defaultValue={rate?.hourlyCost??""} style={{...field,width:140}}/></Label>
  <Label name="Anzahl Gehälter pro Jahr"><input name="salaryCount" type="number" min="1" max="24" step="1" defaultValue={rate?.salaryCount??""} style={{...field,width:100}}/></Label>
