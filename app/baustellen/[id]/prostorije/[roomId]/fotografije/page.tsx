@@ -231,11 +231,6 @@ export default function RoomPhotosPage() {
     );
   }
 
-  function playNotificationSound() {
-    const audio = new Audio("/sounds/notification.mp3");
-    audio.volume = 1;
-    audio.play().catch(() => {});
-  }
 
   async function loadRoom() {
     const { data } = await supabase
@@ -423,7 +418,6 @@ export default function RoomPhotosPage() {
       };
       await Promise.all(Array.from({length:Math.min(3,files.length)}, () => runWorker()));
       failures.sort((a,b) => a.index-b.index);
-      if (saved) playNotificationSound();
       setUploadMessage(`${saved}/${files.length} · ${ui.success}` + (failures.length ? "\n" + failures.map(f => f.error).join("\n") : ""));
       await loadPhotos();
     } finally {
