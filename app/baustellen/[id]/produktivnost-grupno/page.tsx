@@ -365,13 +365,6 @@ export default function ProduktivnostGrupnoPage() {
     }
   }, []);
 
-  function playNotificationSound() {
-    const audio = new Audio("/sounds/notification.mp3");
-
-    audio.volume = 1;
-
-    audio.play().catch(() => {});
-  }
 
   function labelPozicije(p: any) {
     return p.label?.[lang] || p.label?.ba || p.key;
@@ -519,7 +512,6 @@ export default function ProduktivnostGrupnoPage() {
       return;
     }
 
-    playNotificationSound();
 
     alert(
       `${t.success}\n\n${t.selectedRooms}: ${selectedRoomIds.length}`
