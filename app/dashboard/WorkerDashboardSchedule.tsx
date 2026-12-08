@@ -54,6 +54,18 @@ function advance(iso: string, days: number) {
     .toISOString().slice(0, 10);
 }
 
+
+function holidayName(day: string, lang: AppLanguage) {
+  const y = Number(day.slice(0,4));
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+  const easter=new Date(Date.UTC(y,Math.floor((h+l-7*m+114)/31)-1,(h+l-7*m+114)%31+1)).toISOString().slice(0,10);
+  const fixed: Record<string,string>={"01-01":"Neujahr","01-06":"Heilige Drei Könige","05-01":"Staatsfeiertag","08-15":"Mariä Himmelfahrt","10-26":"Nationalfeiertag","11-01":"Allerheiligen","12-08":"Mariä Empfängnis","12-25":"Christtag","12-26":"Stephanitag"};
+  const movable: Record<string,string>={[advance(easter,1)]:"Ostermontag",[advance(easter,39)]:"Christi Himmelfahrt",[advance(easter,50)]:"Pfingstmontag",[advance(easter,60)]:"Fronleichnam"};
+  const name=fixed[day.slice(5)] || movable[day];
+  const prefix={de:"Feiertag",ba:"Praznik",uz:"Bayram kuni",cz:"Svátek",en:"Public holiday"};
+  return name ? prefix[lang]+" – "+name : "";
+}
+
 export default function WorkerDashboardSchedule() {
   const [lang, setLang] = useState<AppLanguage>("de");
   const [selected, setSelected] = useState<string | null>(null);
@@ -151,7 +163,8 @@ export default function WorkerDashboardSchedule() {
           return <div key={day} style={{border:"1px solid #555",borderRadius:8,padding:8,minWidth:0}}>
             <strong style={{color:"#f97316"}}>{names[lang][index]} {day.slice(8)}.{day.slice(5,7)}.</strong>
             {rows.map(r=><Link key={r.id} href={"/baustellen/"+encodeURIComponent(r.siteId!)} style={{display:"block",background:"#2563eb",color:"white",borderRadius:6,padding:8,marginTop:5,textDecoration:"none"}}>{r.site}</Link>)}
-            {!rows.length && <p className="solstone-small-muted">{source || new Date(day+"T12:00:00Z").getUTCDay()===0 ? t.noWork : t.loading}</p>}
+            {holidayName(day,lang) && <p style={{color:"#f97316",fontWeight:600}}>{holidayName(day,lang)}</p>}
+            {!rows.length && !holidayName(day,lang) && <p className="solstone-small-muted">{source || new Date(day+"T12:00:00Z").getUTCDay()===0 ? t.noWork : t.loading}</p>}
           </div>;
         })}
       </div>}
@@ -175,6 +188,7 @@ export default function WorkerDashboardSchedule() {
               <th scope="row">{person}</th>
               {data.week.map(day => <td key={day}
                 className={day === data.today ? "selected-day" : ""}>
+                {holidayName(day,lang) && <strong style={{color:"#f97316"}}>{holidayName(day,lang)}</strong>}
                 {data.rows.filter(row => row.worker === person && row.date === day)
                   .map(row => row.siteId ?
                     <Link href={"/baustellen/" + encodeURIComponent(row.siteId)}
@@ -194,7 +208,7 @@ export default function WorkerDashboardSchedule() {
             </tr>)}
           </tbody>
         </table>
-        {!data.rows.length && <p className="solstone-small-muted">{t.noWork}</p>}
+        {!data.rows.length && !data.week.some(day=>holidayName(day,lang)) && <p className="solstone-small-muted">{t.noWork}</p>}
       </div>}
     </div>
   </section>;
