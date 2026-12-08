@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {usePathname} from "next/navigation";
 import {readAppLanguage,type AppLanguage} from "../lib/language";
-type Alert={kind:"hours"|"productivity";date:string;siteId:number;site:string};
+type Alert={kind:"hours"|"productivity";date:string;siteId:number|null;site:string};
 const labels={
  de:["Fehlende Einträge","Arbeitsstunden fehlen","Produktivität fehlt","Bitte fehlende Einträge ergänzen.","Arbeitsstunden eintragen","Produktivität eintragen","Erneut prüfen"],
  ba:["Nedostaju unosi","Nedostaju radni sati","Nedostaje produktivnost","Molimo dopunite nedostajuće unose.","Unesi radne sate","Unesi produktivnost","Provjeri ponovo"],
@@ -34,7 +34,7 @@ export default function WorkerMissingEntries(){
  const t=labels[lang];
  return <section role="alert" style={{margin:"12px auto",padding:12,width:"min(95%,760px)",border:"2px solid #f97316",borderRadius:10,background:"#23170e",color:"#fff",maxHeight:"45dvh",overflow:"auto"}}>
  <strong>⚠ {t[0]}</strong><p>{t[3]}</p>
- {alerts.map(a=><div key={a.kind+a.date+a.siteId} style={{borderTop:"1px solid #79502e",padding:"7px 0"}}><strong>{a.kind==="hours"?t[1]:t[2]} – {a.date.split("-").reverse().join(".")}</strong><div>{a.site}</div><a style={{color:"#fdba74"}} href={"/baustellen/"+a.siteId+(a.kind==="hours"?"/sati?datum="+a.date:"")}>{a.kind==="hours"?t[4]:t[5]}</a></div>)}
+ {alerts.map(a=><div key={a.kind+a.date+a.siteId} style={{borderTop:"1px solid #79502e",padding:"7px 0"}}><strong>{a.kind==="hours"?t[1]:t[2]} – {a.date.split("-").reverse().join(".")}</strong><div>{a.site}</div><a style={{color:"#fdba74"}} href={a.siteId===null?"/pregled-sati":"/baustellen/"+a.siteId+(a.kind==="hours"?"/sati?datum="+a.date:"")}>{a.kind==="hours"?t[4]:t[5]}</a></div>)}
  <button type="button" onClick={()=>setRetry(n=>n+1)} style={{padding:6,color:"#fff",background:"#54321c",borderRadius:6}}>{t[6]}</button>
  </section>;
 }
