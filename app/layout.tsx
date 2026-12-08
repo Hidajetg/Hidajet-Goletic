@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import WorkerMissingEntries from "./components/WorkerMissingEntries";
 import NotificationSound from "./components/NotificationSound";
 import InfoMessageAlerts from "./components/InfoMessageAlerts";
 import NativePushSync from "./components/NativePushSync";
@@ -46,6 +47,7 @@ export default function RootLayout({
         <TeamChatWidget />
         <TeamChatAlerts />
         <SolstoneAIEntry />
+        <WorkerMissingEntries />
         {children}
         <NativeBackGuard />
       </body>
