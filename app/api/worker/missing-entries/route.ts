@@ -24,7 +24,15 @@ export async function GET(){
  for(const p of (plans.data??[]).filter(p=>names.has(norm(p.worker_name))))if(p.baustelle_id!=null)expected.set(p.datum+":"+p.baustelle_id,{date:p.datum,siteId:p.baustelle_id});
  for(const h of ownHours)if(norm(h.tip_unosa||"RAD")==="rad"&&h.baustelle_id!=null)expected.set(h.datum+":"+h.baustelle_id,{date:h.datum,siteId:h.baustelle_id});
  for(const p of ownProd)if(p.baustelle_id!=null)expected.set(p.datum+":"+p.baustelle_id,{date:p.datum,siteId:p.baustelle_id});
- const alerts:{kind:"hours"|"productivity",date:string,siteId:number,site:string}[]=[];
+ const alerts:{kind:"hours"|"productivity",date:string,siteId:number|null,site:string}[]=[];
+ const employment=await db.from("workers").select("created_at").eq("id",Number(user.id)).single();
+ if(employment.error)return NextResponse.json({error:"Unavailable"},{status:503,headers});
+ const hired=String(employment.data?.created_at??"").slice(0,10);
+ for(let d=start;d<today;d=new Date(Date.parse(d+"T12:00:00Z")+86400000).toISOString().slice(0,10)){
+  const weekday=new Date(d+"T12:00:00Z").getUTCDay();
+  if(d<hired||weekday===0||weekday===6||(holidays.data??[]).some(h=>h.holiday_date===d))continue;
+  if(!ownHours.some(h=>h.datum===d)&&![...expected.values()].some(p=>p.date===d))alerts.push({kind:"hours",date:d,siteId:null,site:""});
+ }
  const ids=[...new Set([...expected.values()].map(p=>p.siteId))];
  const sites=ids.length?await db.from("baustellen").select("id,naziv").in("id",ids):{data:[],error:null};
  if(sites.error)return NextResponse.json({error:"Unavailable"},{status:503,headers});
