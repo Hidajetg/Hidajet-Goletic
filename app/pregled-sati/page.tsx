@@ -1916,12 +1916,14 @@ export default function PregledSatiPage() {
           </h2>
         </div>
 
-        <div style={summaryBoxStyle}>
-          <p>{t.vacationRight}</p>
-          <h2>
-            {godisnjiPravoDani} {t.days}
-          </h2>
-        </div>
+        {isAdmin && (
+          <div style={summaryBoxStyle}>
+            <p>{t.vacationRight}</p>
+            <h2>
+              {godisnjiPravoDani} {t.days}
+            </h2>
+          </div>
+        )}
 
         <div style={summaryBoxStyle}>
           <p>{t.vacationUsedYear}</p>
