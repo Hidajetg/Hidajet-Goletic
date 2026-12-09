@@ -53,6 +53,38 @@ function namesBelongToSameWorker(currentName: string, historicalName: string) {
 }
 
 const GODISNJI_DANI_PO_RADNIKU = 25;
+// Internal estimate only: actual BUAK credited weeks, carryover and higher
+// entitlement must be reconciled with the official statement.
+// For the three existing workers, employment throughout 2026 is confirmed
+// by the administrator; Adamek's date is the first recorded work day.
+const ESTIMATED_EMPLOYMENT_START: Record<string, string> = {
+  "arnes abazi": "2026-01-01",
+  "arnes": "2026-01-01",
+  "ramiz suvankulov": "2026-01-01",
+  "ramiz": "2026-01-01",
+  "shohruhbek suvankulov": "2026-01-01",
+  "shohruhbek": "2026-01-01",
+  "radomir adamek": "2026-08-17",
+  "adamek": "2026-08-17",
+};
+
+function estimateAccruedVacation(name: string, year: number, asOf: string): number | null {
+  const employmentStart = ESTIMATED_EMPLOYMENT_START[workerNameKey(name)];
+  if (!employmentStart || year < 2026) return null;
+  const yearStart = `${year}-01-01`;
+  const yearEnd = `${year}-12-31`;
+  const from = employmentStart > yearStart ? employmentStart : yearStart;
+  const to = asOf < yearEnd ? asOf : yearEnd;
+  if (from > to) return 0;
+  let qualifyingDays = 0;
+  for (const date = new Date(from + "T00:00:00Z"); date <= new Date(to + "T00:00:00Z"); date.setUTCDate(date.getUTCDate() + 1)) {
+    const weekday = date.getUTCDay();
+    if (weekday >= 1 && weekday <= 5) qualifyingDays++;
+  }
+  // Estimate continuous paid employment. Five eligible weekdays make a week.
+  return Math.min(GODISNJI_DANI_PO_RADNIKU, Math.floor(qualifyingDays / 5) * GODISNJI_DANI_PO_RADNIKU / 52);
+}
+
 const SATI_PO_DANU = 8.5;
 const SATI_GODISNJEG_PO_DANU = 8;
 
@@ -1647,19 +1679,29 @@ export default function PregledSatiPage() {
   const normaSati = radniDani * SATI_PO_DANU * brojRadnikaZaNormu;
   const saldo = ukupnoSati - normaSati;
 
-  const brojSvihRadnika = workerOptions.length;
-
-  const godisnjiPravoDani =
-    selectedWorker === "ALL"
-      ? GODISNJI_DANI_PO_RADNIKU * brojSvihRadnika
-      : GODISNJI_DANI_PO_RADNIKU;
+  const vacationAsOf = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Vienna", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const vacationNames = selectedWorker === "ALL"
+    ? workerOptions.map((option) => option.label)
+    : [isAdmin ? selectedWorker : workerName];
+  const estimates = vacationNames.map((name) => estimateAccruedVacation(name, year, vacationAsOf));
+  const godisnjiPravoDani = estimates.length > 0 && estimates.every((value) => value !== null)
+    ? estimates.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+    : null;
+  const vacationLabels = ({
+    ba: { accrued: "Stečeni godišnji (procjena)", remaining: "Preostalo u godini (procjena)", note: "Procjena prema sedmicama zaposlenja, bez prenesenog godišnjeg. Mjerodavno je stanje BUAK-a.", unknown: "Potrebni podaci o zaposlenju" },
+    de: { accrued: "Erworbener Urlaub (Schätzung)", remaining: "Resturlaub im Jahr (Schätzung)", note: "Schätzung nach Beschäftigungswochen, ohne Übertrag. Maßgeblich ist der BUAK-Stand.", unknown: "Beschäftigungsdaten fehlen" },
+    cz: { accrued: "Získaná dovolená (odhad)", remaining: "Zbývá v roce (odhad)", note: "Odhad podle týdnů zaměstnání bez převodu. Rozhodující je stav BUAK.", unknown: "Chybí údaje o zaměstnání" },
+    uz: { accrued: "Hisoblangan ta’til (taxmin)", remaining: "Yillik qoldiq (taxmin)", note: "Ish haftalari bo‘yicha taxmin, oldingi yil qoldig‘isiz. BUAK ma’lumoti asosiy hisoblanadi.", unknown: "Ishga kirish ma’lumoti kerak" },
+    en: { accrued: "Accrued leave (estimate)", remaining: "Remaining this year (estimate)", note: "Estimate based on employment weeks, excluding carryover. The official BUAK balance applies.", unknown: "Employment data required" }
+  } as Record<string, { accrued: string; remaining: string; note: string; unknown: string }>)[lang] || { accrued: "Accrued leave (estimate)", remaining: "Remaining this year (estimate)", note: "Official BUAK balance applies; carryover excluded.", unknown: "Employment data required" };
+  const vacationNumber = (value: number | null) => value === null ? "—" : new Intl.NumberFormat(({ba:"bs",de:"de-AT",cz:"cs",uz:"uz",en:"en"} as Record<string,string>)[lang] || "en", {maximumFractionDigits:2}).format(value);
 
   const godisnjiIskoristenoGodina = new Set(
     godisnjiGodinaUnosi.map(
       (item: any) => `${item.radnik || ""}__${item.datum}`
     )
   ).size;
-  const godisnjiOstatakGodina = godisnjiPravoDani - godisnjiIskoristenoGodina;
+  const godisnjiOstatakGodina = godisnjiPravoDani === null ? null : godisnjiPravoDani - godisnjiIskoristenoGodina;
 
   return (
     <main style={mainStyle}>
@@ -1674,7 +1716,7 @@ export default function PregledSatiPage() {
       </p>
 
       <div style={filterBoxStyle}>
-        <div>
+        {isAdmin && <div>
           <label>{t.worker}</label>
           <select
             value={selectedWorker}
@@ -1693,7 +1735,7 @@ export default function PregledSatiPage() {
               <option value={workerName}>{workerName}</option>
             )}
           </select>
-        </div>
+        </div>}
 
         <div>
           <label>{t.year}</label>
@@ -1725,7 +1767,7 @@ export default function PregledSatiPage() {
         </div>
       </div>
 
-      <div style={absenceBoxStyle}>
+      {isAdmin && <div style={absenceBoxStyle}>
         <h2 style={{ marginTop: 0 }}>+ {t.addEntry}</h2>
 
         <p style={{ color: "#aaa", marginTop: "-5px", marginBottom: "18px" }}>
@@ -1868,7 +1910,7 @@ export default function PregledSatiPage() {
         >
           {savingEntry ? t.saving : t.saveEntry}
         </button>
-      </div>
+      </div>}
 
       <div style={summaryGridStyle}>
         <div style={summaryBoxStyle}>
@@ -1916,14 +1958,11 @@ export default function PregledSatiPage() {
           </h2>
         </div>
 
-        {isAdmin && (
-          <div style={summaryBoxStyle}>
-            <p>{t.vacationRight}</p>
-            <h2>
-              {godisnjiPravoDani} {t.days}
-            </h2>
-          </div>
-        )}
+        <div style={summaryBoxStyle}>
+          <p>{vacationLabels.accrued}</p>
+          <h2>{vacationNumber(godisnjiPravoDani)} {godisnjiPravoDani !== null ? t.days : ""}</h2>
+          {godisnjiPravoDani === null && <small>{vacationLabels.unknown}</small>}
+        </div>
 
         <div style={summaryBoxStyle}>
           <p>{t.vacationUsedYear}</p>
@@ -1933,17 +1972,18 @@ export default function PregledSatiPage() {
         </div>
 
         <div style={summaryBoxStyle}>
-          <p>{t.vacationRestYear}</p>
+          <p>{vacationLabels.remaining}</p>
           <h2
             style={{
-              color: godisnjiOstatakGodina >= 0 ? "#22c55e" : "#ef4444",
+              color: godisnjiOstatakGodina === null ? "#aaa" : godisnjiOstatakGodina >= 0 ? "#22c55e" : "#ef4444",
             }}
           >
-            {godisnjiOstatakGodina} {t.days}
+            {vacationNumber(godisnjiOstatakGodina)} {godisnjiOstatakGodina !== null ? t.days : ""}
           </h2>
         </div>
       </div>
 
+      <p style={{ color: "#aaa", fontSize: "13px", marginTop: "-16px" }}>{vacationLabels.note}</p>
       <div style={listBoxStyle}>
         {dailyRows.some(u=>u.conflict) && <p style={{color:"#f87171"}}>{({de:"Vorläufige Stunden: widersprüchliche Einträge prüfen.",ba:"Privremeni zbir: provjeri sporne unose.",uz:"Dastlabki soatlar: ziddiyatli yozuvlarni tekshiring.",cz:"Předběžné hodiny: zkontrolujte rozporné záznamy.",en:"Provisional hours: review conflicting entries."} as Record<string,string>)[lang]}</p>}
         <div style={listHeaderStyle}>
