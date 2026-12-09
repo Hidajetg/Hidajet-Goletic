@@ -1840,7 +1840,6 @@ export default function PregledSatiPage() {
         </div>
       </div>
 
-      <p style={{ color: "#aaa", fontSize: "13px", marginTop: "-16px" }}>{vacationLabels.note}</p>
       <div style={listBoxStyle}>
         {dailyRows.some(u=>u.conflict) && <p style={{color:"#f87171"}}>{({de:"Vorläufige Stunden: widersprüchliche Einträge prüfen.",ba:"Privremeni zbir: provjeri sporne unose.",uz:"Dastlabki soatlar: ziddiyatli yozuvlarni tekshiring.",cz:"Předběžné hodiny: zkontrolujte rozporné záznamy.",en:"Provisional hours: review conflicting entries."} as Record<string,string>)[lang]}</p>}
         <div style={listHeaderStyle}>
