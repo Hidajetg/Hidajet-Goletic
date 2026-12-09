@@ -27,6 +27,7 @@ const translations: Record<string, Record<string, string>> = {
     calendar: "Kalender",
     info: "Info",
     cars: "Autos",
+    car: "Auto",
     materialOrder: "Material bestellen",
     adminMaterial: "Material",
     privateNote: "Private Notiz",
@@ -46,6 +47,7 @@ const translations: Record<string, Record<string, string>> = {
     calendar: "Kalendar",
     info: "Info",
     cars: "Auta",
+    car: "Auto",
     materialOrder: "Naruči materijal",
     adminMaterial: "Materijal",
     privateNote: "Privatna bilješka",
@@ -65,6 +67,7 @@ const translations: Record<string, Record<string, string>> = {
     calendar: "Kalendar",
     info: "Info",
     cars: "Mashinalar",
+    car: "Mashina",
     materialOrder: "Material buyurtma",
     adminMaterial: "Material",
     privateNote: "Shaxsiy eslatma",
@@ -84,6 +87,7 @@ const translations: Record<string, Record<string, string>> = {
     calendar: "Calendar",
     info: "Info",
     cars: "Cars",
+    car: "Car",
     materialOrder: "Order material",
     adminMaterial: "Material",
     privateNote: "Private note",
@@ -103,7 +107,7 @@ const translations: Record<string, Record<string, string>> = {
     calendar: "Kalendář",
     info: "Info",
     cars: "Auta",
-    materialOrder: "Objednat materiál",
+    car: "Auto", materiál",
     adminMaterial: "Materiál",
     privateNote: "Soukromá poznámka",
     projects: "Projekty",
@@ -239,6 +243,7 @@ export default function DashboardPage() {
   const [todayPlans, setTodayPlans] = useState<any[]>([]);
   const [materialOrders, setMaterialOrders] = useState<any[]>([]);
   const [carWarnings, setCarWarnings] = useState<any[]>([]);
+  const [assignedCars, setAssignedCars] = useState<{id:number;name:string;plate:string|null}[]>([]);
 
   const [lang, setLang] = useState("ba");
 
@@ -253,6 +258,41 @@ export default function DashboardPage() {
     window.addEventListener("solstone-info-changed",refreshInfo);
     return ()=>window.removeEventListener("solstone-info-changed",refreshInfo);
   }, []);
+
+  useEffect(() => {
+    if (authLoading || authError || isAdmin || !workerName) {
+      setAssignedCars([]);
+      return;
+    }
+    const controller = new AbortController();
+    let busy = false;
+    async function refreshCar() {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const response = await fetch("/api/vehicle-fuel", {
+          credentials: "same-origin", cache: "no-store", signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) setAssignedCars([]);
+          return;
+        }
+        const data = await response.json();
+        if (!controller.signal.aborted) setAssignedCars(!data.isAdmin && Array.isArray(data.cars) ? data.cars : []);
+      } catch {} finally { busy = false; }
+    }
+    void refreshCar();
+    const timer = window.setInterval(refreshCar, 60000);
+    window.addEventListener("focus", refreshCar);
+    document.addEventListener("visibilitychange", refreshCar);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshCar);
+      document.removeEventListener("visibilitychange", refreshCar);
+    };
+  }, [authLoading, authError, isAdmin, workerName]);
 
   async function initializeDashboard() {
     setAuthLoading(true);
@@ -568,7 +608,14 @@ export default function DashboardPage() {
           href="/auta"
           style={isAdmin ? (carWarnings.length > 0 ? alertButtonStyle : buttonStyle) : {...buttonStyle,order:2}}
         >
-          🚗 {t.cars}
+          {isAdmin ? <>🚗 {t.cars}</> : assignedCars.length ? (
+            <span style={{display:"grid",gap:3,minWidth:0,overflowWrap:"anywhere"}}>
+              {assignedCars.map(car => <span key={car.id} style={{display:"grid",gap:2}}>
+                <span>🚗 {car.name || t.car}</span>
+                {car.plate && <small style={{fontSize:13,fontWeight:600}}>{car.plate}</small>}
+              </span>)}
+            </span>
+          ) : <>🚗 {t.car}</>}
 
           {isAdmin && carWarnings.length > 0 && (
             <>
