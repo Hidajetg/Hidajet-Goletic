@@ -9,7 +9,11 @@ export async function GET(){
  if(!user)return NextResponse.json({error:"Unauthorized"},{status:401,headers});
  if(user.isAdmin)return NextResponse.json({alerts:[]},{headers});
  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
- const start=new Date(Date.parse(today+"T12:00:00Z")-14*86400000).toISOString().slice(0,10);
+ // Global reset of worker reminders; historical records remain unchanged.
+ const reminderStart="2026-12-09";
+ const lookbackStart=new Date(Date.parse(today+"T12:00:00Z")-14*86400000).toISOString().slice(0,10);
+ const start=lookbackStart<reminderStart?reminderStart:lookbackStart;
+ if(start>=today)return NextResponse.json({alerts:[]},{headers});
  const [plans,hours,prod,holidays]=await Promise.all([
  db.from("work_calendar").select("datum,worker_name,baustelle_id").gte("datum",start).lt("datum",today).limit(10000),
  db.from("baustelle_hours").select("datum,worker_id,radnik,baustelle_id,tip_unosa").gte("datum",start).lt("datum",today).limit(10000),
