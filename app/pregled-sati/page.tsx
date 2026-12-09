@@ -64,6 +64,8 @@ const ESTIMATED_EMPLOYMENT_START: Record<string, string> = {
   "ramiz": "2026-01-01",
   "shohruhbek suvankulov": "2026-01-01",
   "shohruhbek": "2026-01-01",
+  // Jonathan: first recorded work and account creation agree.
+  "ilegbinosa jonathan": "2026-08-10",
   "radomir adamek": "2026-08-17",
   "adamek": "2026-08-17",
 };
