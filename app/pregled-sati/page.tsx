@@ -1769,6 +1769,151 @@ export default function PregledSatiPage() {
         </div>
       </div>
 
+      {isAdmin && <div style={absenceBoxStyle}>
+        <h2 style={{ marginTop: 0 }}>+ {t.addEntry}</h2>
+
+        <p style={{ color: "#aaa", marginTop: "-5px", marginBottom: "18px" }}>
+          {t.vacationInfo}
+          {!isAdmin ? ` · ${t.workerOwnOnly}` : ""}
+        </p>
+
+        <div style={absenceGridStyle}>
+          <div>
+            <label>{t.entryWorker}</label>
+
+            {isAdmin ? (
+              <select
+                value={absenceWorker}
+                onChange={(e) => setAbsenceWorker(e.target.value)}
+                style={selectStyle}
+              >
+                <option value="">{t.selectWorker}</option>
+
+                {workerOptions.map((worker) => (
+                  <option key={worker.label} value={worker.label}>
+                    {worker.label} —{" "}
+                    {worker.active ? t.activeStatus : t.passiveStatus}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select value={workerName} style={selectStyle} disabled>
+                <option value={workerName}>{workerName}</option>
+              </select>
+            )}
+          </div>
+
+          <div>
+            <label>{t.absenceType}</label>
+            <select
+              value={absenceType}
+              onChange={(e) => setAbsenceType(e.target.value)}
+              style={selectStyle}
+            >
+              <option value="RAD">{t.work}</option>
+              <option value="PRAZNIK">{t.holiday}</option>
+              <option value="BOLOVANJE">{t.sick}</option>
+              <option value="GODISNJI">{t.vacation}</option>
+            </select>
+          </div>
+
+          <div>
+            <label>
+              {absenceType === "RAD" ? t.entryDate : t.fromDate}
+            </label>
+            <input
+              type="date"
+              value={absenceFrom}
+              onChange={(e) => {
+                setAbsenceFrom(e.target.value);
+                if (absenceType === "RAD") {
+                  setAbsenceTo(e.target.value);
+                }
+              }}
+              style={selectStyle}
+            />
+          </div>
+
+          {absenceType !== "RAD" && (
+            <div>
+              <label>{t.toDate}</label>
+              <input
+                type="date"
+                value={absenceTo}
+                onChange={(e) => setAbsenceTo(e.target.value)}
+                style={selectStyle}
+              />
+            </div>
+          )}
+
+          {absenceType === "RAD" && (
+            <>
+              <div>
+                <label>{t.startTime}</label>
+                <input
+                  type="time"
+                  value={entryStart}
+                  onChange={(e) => setEntryStart(e.target.value)}
+                  style={selectStyle}
+                />
+              </div>
+
+              <div>
+                <label>{t.pauseMinutes}</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="5"
+                  value={entryPause}
+                  onChange={(e) => setEntryPause(e.target.value)}
+                  style={selectStyle}
+                />
+              </div>
+
+              <div>
+                <label>{t.endTime}</label>
+                <input
+                  type="time"
+                  value={entryEnd}
+                  onChange={(e) => setEntryEnd(e.target.value)}
+                  style={selectStyle}
+                />
+              </div>
+
+              <div>
+                <label>{t.baustelle}</label>
+                <select
+                  value={entryBaustelleId}
+                  onChange={(e) => setEntryBaustelleId(e.target.value)}
+                  style={selectStyle}
+                >
+                  <option value="">{t.noBaustelle}</option>
+
+                  {baustellen.map((b: any) => (
+                    <option key={b.id} value={b.id}>
+                      {b.naziv || b.lokacija || b.id}
+                      {b.lokacija && b.naziv ? ` — ${b.lokacija}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
+        </div>
+
+        <button
+          onClick={saveEntry}
+          style={{
+            ...absenceButtonStyle,
+            opacity: savingEntry ? 0.6 : 1,
+            cursor: savingEntry ? "default" : "pointer",
+          }}
+          disabled={savingEntry}
+        >
+          {savingEntry ? t.saving : t.saveEntry}
+        </button>
+      </div>}
+
       <div style={summaryGridStyle}>
         <div style={summaryBoxStyle}>
           <p>{t.totalHours}</p>
