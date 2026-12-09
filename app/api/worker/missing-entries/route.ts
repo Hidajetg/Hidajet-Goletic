@@ -13,7 +13,7 @@ export async function GET(){
  const reminderStart="2026-12-09";
  const lookbackStart=new Date(Date.parse(today+"T12:00:00Z")-14*86400000).toISOString().slice(0,10);
  const start=lookbackStart<reminderStart?reminderStart:lookbackStart;
- if(start>=today)return NextResponse.json({alerts:[]},{headers});
+ if(start>=today)return NextResponse.json({userId:user.id,alerts:[]},{headers});
  const [plans,hours,prod,holidays]=await Promise.all([
  db.from("work_calendar").select("datum,worker_name,baustelle_id").gte("datum",start).lt("datum",today).limit(10000),
  db.from("baustelle_hours").select("datum,worker_id,radnik,baustelle_id,tip_unosa").gte("datum",start).lt("datum",today).limit(10000),
@@ -49,5 +49,5 @@ export async function GET(){
  if(!dayHours.some(h=>h.baustelle_id===p.siteId&&norm(h.tip_unosa||"RAD")==="rad"))alerts.push({...p,site,kind:"hours"});
  if(!ownProd.some(h=>h.datum===p.date&&h.baustelle_id===p.siteId))alerts.push({...p,site,kind:"productivity"});
  }
- return NextResponse.json({alerts:alerts.sort((a,b)=>b.date.localeCompare(a.date))},{headers});
+ return NextResponse.json({userId:user.id,alerts:alerts.sort((a,b)=>b.date.localeCompare(a.date))},{headers});
 }
