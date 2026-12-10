@@ -11,7 +11,7 @@ import {
 } from "../lib/language";
 
 const LOGO_URL =
-  "https://axpfymarrqjebpwosidr.supabase.co/storage/v1/object/public/pdf-assets/logo.png";
+  "/brand/stone-boutique.svg";
 
 const BACKGROUND_URL =
   "https://axpfymarrqjebpwosidr.supabase.co/storage/v1/object/public/pdf-assets/pozadina.png";
@@ -336,7 +336,7 @@ export default function LoginPage() {
         <div style={shadeStyle} />
 
         <div style={checkingCardStyle}>
-          <img src={LOGO_URL} alt="SolStone" style={logoStyle} />
+          <img src={LOGO_URL} alt="Stone Boutique – Nocker &amp; Bernardi GmbH" style={logoStyle} />
           <div style={checkingTextStyle}>{t.checking}</div>
         </div>
       </main>
@@ -349,7 +349,7 @@ export default function LoginPage() {
       <div style={shadeStyle} />
 
       <div style={cardStyle}>
-        <img src={LOGO_URL} alt="SolStone" style={logoStyle} />
+        <img src={LOGO_URL} alt="Stone Boutique – Nocker &amp; Bernardi GmbH" style={logoStyle} />
 
         <h1 style={titleStyle}>STONE BOUTIQUE</h1>
         <p style={subStyle}>{t.app}</p>
@@ -473,11 +473,11 @@ const cardStyle: React.CSSProperties = {
   position: "relative",
   zIndex: 2,
   width: "100%",
-  maxWidth: 360,
+  maxWidth: 420,
   background: "rgba(0,0,0,.95)",
   border: "1px solid #444444",
   borderRadius: 18,
-  padding: 26,
+  padding: "clamp(18px, 5vw, 34px)",
   color: "#ffffff",
   boxShadow: "0 20px 60px rgba(0,0,0,.55)",
 };
@@ -496,16 +496,20 @@ const checkingTextStyle: React.CSSProperties = {
 
 const logoStyle: React.CSSProperties = {
   display: "block",
-  width: 120,
-  margin: "0 auto 12px",
+  width: "100%",
+  maxWidth: 310,
+  height: "auto",
+  objectFit: "contain",
+  borderRadius: 5,
+  margin: "0 auto 21px",
 };
 
 const titleStyle: React.CSSProperties = {
   textAlign: "center",
   color: "#ff7417",
   margin: 0,
-  fontSize: 28,
-  fontWeight: 900,
+  fontSize: 21,
+  fontWeight: 800,
 };
 
 const subStyle: React.CSSProperties = {
@@ -522,7 +526,7 @@ const languageBoxStyle: React.CSSProperties = {
 };
 
 const languageButtonStyle: React.CSSProperties = {
-  height: 34,
+  height: 44,
   borderRadius: 8,
   border: "1px solid #555",
   background: "#171717",
@@ -616,11 +620,11 @@ const errorStyle: React.CSSProperties = {
 
 const loginStyle: React.CSSProperties = {
   width: "100%",
-  height: 50,
+  height: 55,
   border: "none",
   borderRadius: 10,
-  background: "#ff7417",
-  color: "#ffffff",
+  background: "#f58220",
+  color: "#17100a",
   fontWeight: 900,
   fontSize: 16,
   cursor: "pointer",
