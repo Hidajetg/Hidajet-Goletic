@@ -191,6 +191,8 @@ export default function BauDokumentationPage() {
   const [fileInputKey, setFileInputKey] = useState(0);
   const [snapshots,setSnapshots]=useState<Record<number,ImportItem[]>>({});
   const [snapshotError,setSnapshotError]=useState("");
+  const [pdfProgress,setPdfProgress]=useState("");
+  const pdfBusy=useRef(false);
   const [candidates,setCandidates]=useState<ImportItem[]>([]);
   const [importRooms,setImportRooms]=useState<{id:string;name:string}[]>([]);
   const [selectedImports,setSelectedImports]=useState<ImportItem[]>([]);
@@ -279,6 +281,20 @@ export default function BauDokumentationPage() {
       dateA.localeCompare(dateB),
     );
   }, [eintraege]);
+
+  async function downloadDocumentation(entry?:DokumentEintrag) {
+    if(pdfBusy.current)return;
+    if(snapshotError){alert("Importdaten konnten nicht geprüft werden. Bitte Seite neu laden.");return;}
+    const entries=entry?[entry]:[...eintraege].sort((a,b)=>a.dokument_datum.localeCompare(b.dokument_datum)||a.id-b.id);
+    if(!entries.length){alert("Bitte zuerst einen Tagesbericht speichern.");return;}
+    pdfBusy.current=true;setPdfProgress("PDF wird vorbereitet...");
+    try{
+      const asset=(file:string)=>supabase.storage.from("pdf-assets").getPublicUrl(file).data.publicUrl;
+      const {exportBauDokumentation}=await import("../../../lib/bau-dokumentation-pdf");
+      await exportBauDokumentation({site:baustelleName,location:baustelleOrt,entries,snapshots,assets:{logo:asset("gore.heic"),logoFallback:asset("logo.png"),company:asset("srtana.heic"),mountains:asset("pozadina.png")},onProgress:setPdfProgress});
+    }catch(error){alert("PDF-Export fehlgeschlagen: "+getErrorMessage(error));}
+    finally{pdfBusy.current=false;setPdfProgress("");}
+  }
 
   async function loadAll() {
     setLoading(true);
@@ -616,7 +632,10 @@ export default function BauDokumentationPage() {
         <Link href={`/baustellen/${baustelleId}`} className="backButton">
           ← Zurück zur Baustelle
         </Link>
-        <div className="adminBadge">🔒 Nur Admin</div>
+        <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+          <button type="button" className="secondaryButton" disabled={!!pdfProgress||!eintraege.length||saving||!!snapshotError} onClick={()=>void downloadDocumentation()}>📥 Bau-Dokumentation PDF</button>
+          <div className="adminBadge">🔒 Nur Admin</div>
+        </div>
       </div>
 
       <header className="header">
@@ -785,6 +804,7 @@ export default function BauDokumentationPage() {
       </section>
 
       <section className="timelineSection">
+        {pdfProgress&&<p role="status" className="uploadingText">{pdfProgress}</p>}
         <div className="timelineHeading">
           <div>
             <p className="eyebrow">CHRONOLOGIE</p>
@@ -826,6 +846,7 @@ export default function BauDokumentationPage() {
                             </p>
                           </div>
                           <div className="entryActions">
+                            <button type="button" disabled={!!pdfProgress||saving||!!snapshotError} onClick={()=>void downloadDocumentation(entry)}>📥 Tagesbericht PDF</button>
                             <button type="button" onClick={() => startEditing(entry)}>
                               ✏️ Bearbeiten
                             </button>
