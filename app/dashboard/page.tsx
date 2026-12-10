@@ -560,7 +560,6 @@ export default function DashboardPage() {
       <div className="solstone-brand-banner">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/stone-boutique.svg" alt="Stone Boutique – Nocker &amp; Bernardi GmbH" width={400} height={93}/>
-        <h1 style={titleStyle}>STONE BOUTIQUE <span>· SolStone</span></h1>
       </div>
 
       <h2 style={isAdmin ? subtitleStyle : { ...subtitleStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 16, marginBottom: 8 }}>
