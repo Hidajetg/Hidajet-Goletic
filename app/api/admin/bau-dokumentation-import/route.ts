@@ -88,7 +88,7 @@ async function sources(site:number,day:string):Promise<{items:Item[];rooms:{id:s
   }
   for(const h of hrs) {
     if(h.tip_unosa && text(h.tip_unosa).toUpperCase()!=="RAD")continue;
-    out.push({key:"hours:"+h.id,kind:"hours",roomIds:roomKeys(h.room_id),name:text(h.radnik)||"Mitarbeiter",detail:join(room(h.room_id)||"Baustelle",h.pocetak&&h.kraj?text(h.pocetak)+"–"+text(h.kraj):"",h.pauza!=null?"Pause: "+text(h.pauza)+" min":"",h.opis_posla),quantity:number(h.ukupno_sati??h.sati),unit:"h"});
+    out.push({key:"hours:"+h.id,kind:"hours",roomIds:roomKeys(h.room_id),name:text(h.radnik)||"Mitarbeiter",detail:join(room(h.room_id)||"Baustelle",h.pocetak&&h.kraj?text(h.pocetak)+"–"+text(h.kraj):"",h.pauza!=null?"Pause: "+text(Math.round(Number(h.pauza)*60))+" min":"",h.opis_posla),quantity:number(h.ukupno_sati??h.sati),unit:"h"});
   }
   for(const r of regie) {
     const workers=rw.filter(w=>String(w.regiebericht_id)===String(r.id));
