@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 
 type WorkerRole = "admin" | "worker";
+type RegisteredDevice = {workerId:string;label:string;registeredAt:string};
 
 type Worker = {
   id: string;
@@ -25,6 +26,9 @@ const ADMIN_NAMES = new Set([
 
 export default function MitarbeiterPage() {
   const [workers, setWorkers] = useState<Worker[]>([]);
+  const [devices,setDevices]=useState<Record<string,RegisteredDevice>|null>(null);
+  const [deviceError,setDeviceError]=useState("");
+  const [resettingDevice,setResettingDevice]=useState<string|null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [refreshingApp, setRefreshingApp] = useState(false);
@@ -51,6 +55,7 @@ export default function MitarbeiterPage() {
       window.history.replaceState(window.history.state, "", url.href);
     }
     loadWorkers();
+    void loadDevices();
   }, []);
 
   function refreshApp() {
@@ -178,6 +183,32 @@ export default function MitarbeiterPage() {
     }
 
     setLoading(false);
+  }
+
+  async function loadDevices(){
+    setDeviceError("");
+    try{
+      const response=await fetch("/api/admin/worker-devices",{credentials:"include",cache:"no-store"});
+      const data=await response.json();
+      if(!response.ok||!Array.isArray(data.devices))throw Error(data.error||"Gerätestatus nicht verfügbar.");
+      const next:Record<string,RegisteredDevice>={};
+      for(const device of data.devices)next[String(device.workerId)]=device;
+      setDevices(next);
+    }catch(error){setDevices(null);setDeviceError(error instanceof Error?error.message:"Gerätestatus nicht verfügbar.");}
+  }
+
+  async function resetDevice(worker:Worker){
+    if(resettingDevice||saving||sessionWarning||worker.role!=="worker"||!devices?.[worker.id])return;
+    if(!window.confirm(worker.name+": Geräteregistrierung zurücksetzen? Die bisherige Anmeldung wird ungültig. Die nächste erfolgreiche PIN-Anmeldung registriert das Gerät erneut. Nur durchführen, wenn der Mitarbeiter sein vorgesehenes Gerät bereithält."))return;
+    resetMessages();setResettingDevice(worker.id);
+    try{
+      const res=await fetch("/api/admin/worker-devices",{method:"DELETE",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({workerId:worker.id})});
+      const data=await res.json();
+      if(!res.ok||data.ok!==true){if(handleAdminApiError(res,data))return;throw Error(data.error||"Gerät konnte nicht zurückgesetzt werden.");}
+      setSuccess(worker.name+": Gerät zurückgesetzt. Die nächste erfolgreiche Anmeldung registriert ein Gerät.");
+      await loadDevices();
+    }catch(error){setError(error instanceof Error?error.message:"Gerät konnte nicht zurückgesetzt werden.");}
+    finally{setResettingDevice(null);}
   }
 
   function resetMessages() {
@@ -396,6 +427,7 @@ export default function MitarbeiterPage() {
 
   function renderWorker(worker: Worker) {
     const editing = editId === worker.id;
+    const device=devices?.[worker.id];
 
     return (
       <div
@@ -502,6 +534,9 @@ export default function MitarbeiterPage() {
                     {worker.active ? "AKTIV" : "DEAKTIVIERT"}
                   </span>
                 </div>
+                <div style={{fontSize:12,color:"#cbd5e1",marginTop:8,overflowWrap:"anywhere"}}>
+                  {worker.role==="admin"?"Geräte: ohne Begrenzung":devices===null?"Gerätestatus nicht verfügbar":device?"📱 "+device.label+" · registriert "+new Date(device.registeredAt).toLocaleDateString("de-AT"):"📱 Noch kein Gerät registriert (max. 1)"}
+                </div>
               </div>
             </div>
 
@@ -523,6 +558,7 @@ export default function MitarbeiterPage() {
               >
                 {worker.active ? "Deaktivieren" : "Aktivieren"}
               </button>
+              {worker.role==="worker"&&device&&<button type="button" onClick={()=>void resetDevice(worker)} disabled={saving||!!resettingDevice||sessionWarning} style={grayButtonStyle}>{resettingDevice===worker.id?"Wird zurückgesetzt…":"Gerät zurücksetzen"}</button>}
               {!worker.active && (
                 <button type="button" disabled={saving || sessionWarning}
                   onClick={()=>void deleteWorker(worker)} style={redButtonStyle}>
@@ -580,6 +616,7 @@ export default function MitarbeiterPage() {
 
         {error && <div style={errorBoxStyle}>{error}</div>}
         {success && <div style={successBoxStyle}>{success}</div>}
+        {deviceError&&<div role="status" style={{color:"#fbbf24",fontSize:13,marginBottom:12}}>{deviceError} <button type="button" style={grayButtonStyle} onClick={()=>void loadDevices()}>Gerätestatus neu laden</button></div>}
 
         {sessionWarning && (
           <div style={warningActionsStyle}>
