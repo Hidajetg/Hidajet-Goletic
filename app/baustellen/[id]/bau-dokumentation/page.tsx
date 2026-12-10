@@ -8,7 +8,7 @@ import { useParams, useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 
 type ImportKind = "photo" | "hours" | "regie" | "material" | "work";
-type ImportItem = { key: string; kind: ImportKind; name: string; detail: string; quantity?: number; unit?: string; photos?: {url:string; note:string}[] };
+type ImportItem = { roomIds?: string[]; key: string; kind: ImportKind; name: string; detail: string; quantity?: number; unit?: string; photos?: {url:string; note:string}[] };
 const importKinds: {kind:ImportKind; label:string}[] = [
   {kind:"photo",label:"Bilder"}, {kind:"hours",label:"Arbeitsstunden"},
   {kind:"regie",label:"Regiestunden"}, {kind:"material",label:"Materialverbrauch"},
@@ -192,6 +192,7 @@ export default function BauDokumentationPage() {
   const [snapshots,setSnapshots]=useState<Record<number,ImportItem[]>>({});
   const [snapshotError,setSnapshotError]=useState("");
   const [candidates,setCandidates]=useState<ImportItem[]>([]);
+  const [importRooms,setImportRooms]=useState<{id:string;name:string}[]>([]);
   const [selectedImports,setSelectedImports]=useState<ImportItem[]>([]);
   const [importDirty,setImportDirty]=useState(false);
   const [importOpen,setImportOpen]=useState(false);
@@ -201,7 +202,7 @@ export default function BauDokumentationPage() {
 
   function clearImportSelection(items:ImportItem[] = []) {
     requestId.current++;
-    setCandidates(items);setSelectedImports(items);setImportDirty(false);
+    setCandidates(items);setImportRooms([]);setSelectedImports(items);setImportDirty(false);
     setImportOpen(items.length>0);setImportLoading(false);setImportError("");
   }
   async function loadImportCandidates() {
@@ -213,7 +214,11 @@ export default function BauDokumentationPage() {
       const incoming:ImportItem[]=result.items||[];
       const merged=new Map(incoming.map(x=>[x.key,x]));
       for(const row of selectedImports)merged.set(row.key,row);
-      setCandidates([...merged.values()]);setImportOpen(true);
+      const allRows=[...merged.values()];
+      setCandidates(allRows);setImportRooms(result.rooms||[]);setImportOpen(true);
+      // A new daily report starts with all categories and rooms selected.
+      // Editing an existing report keeps the saved selection.
+      if(!editingId&&!importDirty){setSelectedImports(allRows);setImportDirty(true);}
     } catch(error) {
       if(id===requestId.current)setImportError(getErrorMessage(error));
     } finally {if(id===requestId.current)setImportLoading(false);}
@@ -252,6 +257,12 @@ export default function BauDokumentationPage() {
     setAdminName(getStoredUserName());
     void loadAll();
   }, [baustelleId, router]);
+
+  useEffect(()=>{
+    if(!editingId&&datum&&localStorage.getItem("worker_role")==="admin")void loadImportCandidates();
+    // New date/site: load once, without reselecting manually deselected items.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[baustelleId,datum,editingId]);
 
   const groupedEntries = useMemo(() => {
     const groups: Record<string, DokumentEintrag[]> = {};
@@ -689,6 +700,19 @@ export default function BauDokumentationPage() {
                 <button type="button" className="secondaryButton" disabled={saving||importLoading||!candidates.length} onClick={()=>toggleImports(candidates,true)}>Alles auswählen</button>
                 <button type="button" className="secondaryButton" disabled={saving||importLoading||!selectedImports.length} onClick={()=>toggleImports(selectedImports,false)}>Auswahl entfernen</button>
               </div>
+              {!!importRooms.length&&<details style={{borderTop:"1px solid #333",padding:"10px 0"}}>
+                <summary style={{cursor:"pointer",fontWeight:700}}>Alle Räume / Baustelle ({importRooms.length} Räume)</summary>
+                <div style={{display:"grid",gap:6,marginTop:8}}>
+                  {[...importRooms,{id:"",name:"Baustelle (ohne Raumzuordnung)"}].map(r=>{
+                    const rows=candidates.filter(x=>r.id?x.roomIds?.includes(r.id):!x.roomIds?.length);
+                    const count=rows.filter(x=>selectedKeys.has(x.key)).length;
+                    return <label key={r.id||"site"} style={{flexDirection:"row",alignItems:"center",fontSize:13,fontWeight:500}}>
+                      <input type="checkbox" style={{width:18,height:18,flexShrink:0}} checked={rows.length>0&&count===rows.length} disabled={saving||importLoading||!rows.length} onChange={e=>toggleImports(rows,e.target.checked)}/>
+                      {r.name} ({count}/{rows.length}){!rows.length?" – keine Einträge":""}
+                    </label>;
+                  })}
+                </div>
+              </details>}
               {importKinds.map(({kind,label})=>{
                 const rows=candidates.filter(x=>x.kind===kind);
                 const count=rows.filter(x=>selectedKeys.has(x.key)).length;
@@ -707,7 +731,7 @@ export default function BauDokumentationPage() {
                   </>}
                 </details>;
               })}
-              <div style={{fontSize:13,color:"#aaa",marginTop:8}}>Die ausgewählten Einträge werden mit dem Tagesbericht gespeichert. Originaldaten bleiben unverändert. Regiestunden werden separat ausgewiesen.</div>
+              <div style={{fontSize:13,color:"#aaa",marginTop:8}}>Alle Räume und Baustelleneinträge des gewählten Tages werden berücksichtigt. Die Auswahl wird mit dem Tagesbericht gespeichert. Originaldaten bleiben unverändert. Arbeits- und Regiestunden werden separat ausgewiesen.</div>
             </div>}
           </section>
 
