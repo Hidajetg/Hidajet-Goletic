@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { saveHoursOnServer } from "../lib/save-hours-on-server";
 
 const ADMINI = ["Hido", "Steffi", "Admin"];
 
@@ -876,7 +877,7 @@ export default function PregledSatiPage() {
 
         const totalHours = Math.round((netMinutes / 60) * 100) / 100;
 
-        const { error } = await supabase.from("baustelle_hours").insert({
+        const { error } = await saveHoursOnServer({
           baustelle_id: entryBaustelleId || null,
           room_id: null,
           radnik: targetWorker,

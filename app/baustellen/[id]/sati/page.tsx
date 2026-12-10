@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
+import { saveHoursOnServer } from "../../../lib/save-hours-on-server";
 import {
   APP_LANGUAGES,
   type AppLanguage,
@@ -445,6 +446,7 @@ export default function SatiPage() {
   }
 
   function localizedHoursError(message: string, fallback: string) {
+    if (message.includes("WORK_TIME_FUTURE")) return ({ ba: "Radno vrijeme ne možeš upisati unaprijed.", de: "Du kannst Arbeitszeiten nicht im Voraus eintragen.", cz: "Pracovní dobu nelze zadávat předem.", uz: "Ish vaqtini oldindan kirita olmaysiz.", en: "You cannot enter working hours in advance." } as Record<string, string>)[lang] || "You cannot enter working hours in advance.";
     if (message.includes("WORK_TIME_OVERLAP")) return t.overlapError;
     if (message.includes("WORK_BREAK_REQUIRED")) return t.breakRequired;
     if (message.includes("Ende muss nach Beginn")) return t.invalidTime;
@@ -537,7 +539,7 @@ export default function SatiPage() {
       }
     }
 
-    const { data: inserted, error } = await supabase.from("baustelle_hours").insert([
+    const { data: inserted, error } = await saveHoursOnServer([
       {
         baustelle_id: Number(baustelleId),
         room_id: roomId ? Number(roomId) : null,
@@ -554,7 +556,7 @@ export default function SatiPage() {
         productivity_difference_accepted: acceptedActualDifference,
         productivity_difference_accepted_at: acceptedActualDifference ? new Date().toISOString() : null,
       },
-    ]).select("id").single();
+    ]);
 
     if (error) {
       setSavingHours(false);
