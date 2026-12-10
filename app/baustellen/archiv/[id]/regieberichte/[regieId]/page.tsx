@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../../../lib/supabase";
+import { printOptimizedRegiebericht } from "../../../../../lib/print-optimized-regiebericht";
 
 const FIRMA = "Nocker & Bernardi GmbH / Stone Boutique";
 const FIRMA_ADRESA = "Innweg 3, A-6170 Zirl";
@@ -278,18 +279,7 @@ export default function ArchivSingleRegieberichtPage() {
   const reportExportTitle = ["Regiebericht", String(baustelle?.naziv || "Baustelle " + baustelleId).trim(), "Nr. " + (berichtNr.trim() || "-")].join(" - ");
 
   function exportPrint() {
-    // Chromium uses the page title as the suggested PDF filename.
-    const previousTitle = document.title;
-    document.title = reportExportTitle.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").replace(/\s+/g, " ").trim();
-    const restoreTitle = () => { document.title = previousTitle; };
-    window.addEventListener("afterprint", restoreTitle, { once: true });
-    try {
-      window.print();
-    } catch (error) {
-      window.removeEventListener("afterprint", restoreTitle);
-      restoreTitle();
-      throw error;
-    }
+    void printOptimizedRegiebericht(reportExportTitle, "de");
   }
 
   if (!accessChecked) {
