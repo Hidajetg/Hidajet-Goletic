@@ -10,7 +10,6 @@ const FIRMA_ADRESA = "Innweg 3, A-6170 Zirl";
 const POTPIS = "Hidajet Goletić";
 
 const PDF_BUCKET = "pdf-assets";
-const PDF_LOGO_TOP = "gore.png";
 const PDF_SIDE_IMAGE = "strana.png";
 const PDF_MOUNTAIN_BG = "pozadina.png";
 
@@ -178,7 +177,7 @@ export default function ArchivBerichtPage() {
   }
 
   function loadPdfImages() {
-    setLogoTopUrl(getStoragePublicUrl(PDF_LOGO_TOP));
+    setLogoTopUrl("/brand/stone-boutique.svg");
     setSideImageUrl(getStoragePublicUrl(PDF_SIDE_IMAGE));
     setMountainBgUrl(getStoragePublicUrl(PDF_MOUNTAIN_BG));
   }

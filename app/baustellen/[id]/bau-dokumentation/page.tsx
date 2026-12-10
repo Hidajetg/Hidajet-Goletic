@@ -291,7 +291,7 @@ export default function BauDokumentationPage() {
     try{
       const asset=(file:string)=>supabase.storage.from("pdf-assets").getPublicUrl(file).data.publicUrl;
       const {exportBauDokumentation}=await import("../../../lib/bau-dokumentation-pdf");
-      await exportBauDokumentation({site:baustelleName,location:baustelleOrt,entries,snapshots,assets:{logo:asset("gore.heic"),logoFallback:asset("logo.png"),company:asset("srtana.heic"),mountains:asset("pozadina.png")},onProgress:setPdfProgress});
+      await exportBauDokumentation({site:baustelleName,location:baustelleOrt,entries,snapshots,assets:{logo:new URL("/brand/stone-boutique.svg",window.location.origin).href,logoFallback:asset("logo.png"),company:asset("srtana.heic"),mountains:asset("pozadina.png")},onProgress:setPdfProgress});
     }catch(error){alert("PDF-Export fehlgeschlagen: "+getErrorMessage(error));}
     finally{pdfBusy.current=false;setPdfProgress("");}
   }

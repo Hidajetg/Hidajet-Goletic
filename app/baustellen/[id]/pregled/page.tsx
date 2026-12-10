@@ -547,7 +547,12 @@ export default function BaustellePregledPage() {
     <main style={mainStyle}>
       <style>
         {`
+          .report-brand-mountains { display:none; }
+          .report-brand-logo {display:block;width: min(100%, 310px);height:auto;margin:0 0 16px;}
           @media print {
+            .report-brand-mountains {display:block;position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:.10;pointer-events:none;z-index:0;}
+            main > :not(.report-brand-mountains) {position:relative;z-index:1;}
+            .report-brand-logo {width:77mm;height:auto;}
             body {
               background: white !important;
             }
@@ -563,7 +568,7 @@ export default function BaustellePregledPage() {
             }
 
             .print-box {
-              background: white !important;
+              background: rgba(255,255,255,.82) !important;
               color: black !important;
               border: 1px solid #ddd !important;
               page-break-inside: avoid;
@@ -656,6 +661,10 @@ export default function BaustellePregledPage() {
         </button>
       </div>
 
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="report-brand-mountains" src={supabase.storage.from("pdf-assets").getPublicUrl("pozadina.png").data.publicUrl} alt=""/>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="report-brand-logo" src="/brand/stone-boutique.svg" alt="Stone Boutique – Nocker &amp; Bernardi GmbH"/>
       <h1 style={titleStyle} className="report-title">
         {t.title}
       </h1>
