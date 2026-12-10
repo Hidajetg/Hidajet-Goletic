@@ -2,11 +2,38 @@
 import { capturePickedFiles } from "../../../lib/capture-picked-files";
 
 
-import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
 
+type ImportKind = "photo" | "hours" | "regie" | "material" | "work";
+type ImportItem = { key: string; kind: ImportKind; name: string; detail: string; quantity?: number; unit?: string; photos?: {url:string; note:string}[] };
+const importKinds: {kind:ImportKind; label:string}[] = [
+  {kind:"photo",label:"Bilder"}, {kind:"hours",label:"Arbeitsstunden"},
+  {kind:"regie",label:"Regiestunden"}, {kind:"material",label:"Materialverbrauch"},
+  {kind:"work",label:"Produktivität"}
+];
+const importApi = "/api/admin/bau-dokumentation-import";
+const fmtQty = (n:number) => new Intl.NumberFormat("de-AT",{maximumFractionDigits:4}).format(n);
+async function importRequest(url:string, options?:RequestInit) {
+  const response=await fetch(url,{cache:"no-store",...options});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||"Import fehlgeschlagen.");
+  return data;
+}
+function ImportDetails({item, showPhotos=true}:{item:ImportItem;showPhotos?:boolean}) {
+  return <div style={{minWidth:0,overflowWrap:"anywhere"}}>
+    <strong>{item.name}{item.quantity!==undefined ? " · "+fmtQty(item.quantity)+" "+(item.unit||"") : ""}</strong>
+    {item.detail && <div style={{fontSize:13,color:"#b5b5b5",whiteSpace:"pre-wrap",marginTop:3}}>{item.detail}</div>}
+    {showPhotos && !!item.photos?.length && <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
+      {item.photos.map((p,i)=><a key={i} href={p.url} target="_blank" rel="noreferrer" style={{color:"#b5b5b5",fontSize:12,maxWidth:160}}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={p.url} alt={p.note||item.name} loading="lazy" style={{width:110,height:80,objectFit:"cover",borderRadius:6,display:"block"}}/>{p.note}
+      </a>)}
+    </div>}
+  </div>;
+}
 const STORAGE_BUCKET = "bau-dokumentation";
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
@@ -162,6 +189,51 @@ export default function BauDokumentationPage() {
   const [bemerkung, setBemerkung] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [snapshots,setSnapshots]=useState<Record<number,ImportItem[]>>({});
+  const [snapshotError,setSnapshotError]=useState("");
+  const [candidates,setCandidates]=useState<ImportItem[]>([]);
+  const [selectedImports,setSelectedImports]=useState<ImportItem[]>([]);
+  const [importDirty,setImportDirty]=useState(false);
+  const [importOpen,setImportOpen]=useState(false);
+  const [importLoading,setImportLoading]=useState(false);
+  const [importError,setImportError]=useState("");
+  const requestId=useRef(0);
+
+  function clearImportSelection(items:ImportItem[] = []) {
+    requestId.current++;
+    setCandidates(items);setSelectedImports(items);setImportDirty(false);
+    setImportOpen(items.length>0);setImportLoading(false);setImportError("");
+  }
+  async function loadImportCandidates() {
+    const id=++requestId.current;
+    setImportLoading(true);setImportError("");
+    try {
+      const result=await importRequest(importApi+"?"+new URLSearchParams({siteId:baustelleId,date:datum}));
+      if(id!==requestId.current)return;
+      const incoming:ImportItem[]=result.items||[];
+      const merged=new Map(incoming.map(x=>[x.key,x]));
+      for(const row of selectedImports)merged.set(row.key,row);
+      setCandidates([...merged.values()]);setImportOpen(true);
+    } catch(error) {
+      if(id===requestId.current)setImportError(getErrorMessage(error));
+    } finally {if(id===requestId.current)setImportLoading(false);}
+  }
+  function toggleImports(rows:ImportItem[], checked:boolean) {
+    setImportDirty(true);
+    setSelectedImports(old=>{
+      const map=new Map(old.map(x=>[x.key,x]));
+      for(const row of rows) {if(checked)map.set(row.key,row);else map.delete(row.key);}
+      return [...map.values()];
+    });
+  }
+  function changeReportDate(next:string) {
+    if(next===datum)return;
+    if(selectedImports.length&&!confirm("Datum ändern? Die bisherige Importauswahl wird entfernt."))return;
+    clearImportSelection();
+    setImportDirty(Boolean(editingId));
+    setDatum(next);
+  }
+  const selectedKeys=new Set(selectedImports.map(x=>x.key));
 
   const baustelleName =
     baustelle?.name || baustelle?.naziv || `Baustelle ${baustelleId}`;
@@ -245,6 +317,12 @@ export default function BauDokumentationPage() {
 
       setBaustelle(baustelleData as Baustelle);
       setEintraege(entries);
+      try {
+        const response=await importRequest(importApi+"?"+new URLSearchParams({siteId:baustelleId}));
+        const map:Record<number,ImportItem[]>={};
+        for(const row of response.snapshots||[])map[Number(row.dokumentation_id)]=row.items||[];
+        setSnapshots(map);setSnapshotError("");
+      }catch(error){setSnapshotError(getErrorMessage(error));}
     } catch (error) {
       console.error("Bau-Dokumentation loadAll error:", error);
       alert(
@@ -258,6 +336,7 @@ export default function BauDokumentationPage() {
 
   function resetForm() {
     setEditingId(null);
+    clearImportSelection();
     setDatum(todayInputValue());
     setTitel("");
     setBeschreibung("");
@@ -350,11 +429,12 @@ export default function BauDokumentationPage() {
       return;
     }
 
-    if (!beschreibung.trim()) {
+    if (!beschreibung.trim() && selectedImports.length===0) {
       alert("Bitte die ausgeführten Arbeiten eintragen.");
       return;
     }
 
+    if(editingId&&snapshotError){alert("Gespeicherte Importdaten konnten nicht geprüft werden. Bitte Seite neu laden.");return;}
     setSaving(true);
     setUploadingText("");
 
@@ -367,7 +447,7 @@ export default function BauDokumentationPage() {
           .update({
             dokument_datum: datum,
             titel: titel.trim(),
-            beschreibung: beschreibung.trim(),
+            beschreibung: beschreibung.trim() || "Siehe importierte Baustellendaten.",
             bemerkung: bemerkung.trim(),
           })
           .eq("id", editingId)
@@ -381,7 +461,7 @@ export default function BauDokumentationPage() {
             baustelle_id: baustelleId,
             dokument_datum: datum,
             titel: titel.trim(),
-            beschreibung: beschreibung.trim(),
+            beschreibung: beschreibung.trim() || "Siehe importierte Baustellendaten.",
             bemerkung: bemerkung.trim(),
             erstellt_von: adminName,
           })
@@ -399,12 +479,17 @@ export default function BauDokumentationPage() {
         }
 
         dokumentationId = Number(insertedRow.id);
+        setEditingId(dokumentationId);
       }
 
       if (!dokumentationId) {
         throw new Error("Dokumentations-ID wurde nicht erstellt.");
       }
 
+      if(importDirty || selectedImports.length>0) {
+        setUploadingText("Importierte Baustellendaten werden gespeichert...");
+        await importRequest(importApi,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({siteId:baustelleId,reportId:dokumentationId,date:datum,keys:selectedImports.map(x=>x.key)})});
+      }
       await uploadFiles(dokumentationId, datum);
       resetForm();
       await loadAll();
@@ -422,7 +507,9 @@ export default function BauDokumentationPage() {
   }
 
   function startEditing(entry: DokumentEintrag) {
+    if(snapshotError){alert("Gespeicherte Importdaten konnten nicht geladen werden. Bitte Seite neu laden.");return;}
     setEditingId(entry.id);
+    clearImportSelection(snapshots[entry.id]||[]);
     setDatum(entry.dokument_datum);
     setTitel(entry.titel || "");
     setBeschreibung(entry.beschreibung || "");
@@ -552,7 +639,8 @@ export default function BauDokumentationPage() {
               <input
                 type="date"
                 value={datum}
-                onChange={(event) => setDatum(event.target.value)}
+                onChange={(event) => changeReportDate(event.target.value)}
+                disabled={saving}
                 required
               />
             </label>
@@ -569,13 +657,13 @@ export default function BauDokumentationPage() {
           </div>
 
           <label className="fullField">
-            <span>Ausgeführte Arbeiten *</span>
+            <span>Ausgeführte Arbeiten {selectedImports.length===0?"*":""}</span>
             <textarea
               value={beschreibung}
               onChange={(event) => setBeschreibung(event.target.value)}
               placeholder="Was wurde heute auf der Baustelle ausgeführt?"
               rows={7}
-              required
+              required={selectedImports.length===0}
             />
           </label>
 
@@ -588,6 +676,40 @@ export default function BauDokumentationPage() {
               rows={5}
             />
           </label>
+
+          <section style={{marginTop:18,padding:16,border:"1px solid #343434",borderRadius:12,background:"#0b0b0b"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10}}>
+              <div><strong>Baustellendaten importieren</strong><div style={{fontSize:13,color:"#aaa",marginTop:4}}>{baustelleName} · {formatGermanDate(datum)} · {selectedImports.length} ausgewählt</div></div>
+              <button type="button" className="secondaryButton" disabled={saving||importLoading||!datum} onClick={()=>void loadImportCandidates()}>{importLoading?"Wird geladen...":importOpen?"Daten neu laden":"Daten laden"}</button>
+            </div>
+            {snapshotError&&<p role="alert" style={{color:"#fca5a5"}}>{snapshotError}</p>}
+            {importError&&<p role="alert" style={{color:"#fca5a5"}}>{importError}</p>}
+            {importOpen&&<div style={{marginTop:12}}>
+              <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
+                <button type="button" className="secondaryButton" disabled={saving||importLoading||!candidates.length} onClick={()=>toggleImports(candidates,true)}>Alles auswählen</button>
+                <button type="button" className="secondaryButton" disabled={saving||importLoading||!selectedImports.length} onClick={()=>toggleImports(selectedImports,false)}>Auswahl entfernen</button>
+              </div>
+              {importKinds.map(({kind,label})=>{
+                const rows=candidates.filter(x=>x.kind===kind);
+                const count=rows.filter(x=>selectedKeys.has(x.key)).length;
+                return <details key={kind} style={{borderTop:"1px solid #333",padding:"10px 0"}}>
+                  <summary style={{cursor:"pointer",fontWeight:700}}>{label} ({count}/{rows.length})</summary>
+                  {rows.length===0?<p style={{color:"#aaa",fontSize:13}}>Keine Einträge für dieses Datum.</p>:<>
+                    <label style={{display:"flex",flexDirection:"row",alignItems:"center",margin:"8px 0",fontSize:13}}>
+                      <input type="checkbox" style={{width:18,height:18,flexShrink:0}} checked={count===rows.length} disabled={saving||importLoading} onChange={e=>toggleImports(rows,e.target.checked)}/> Alle {label} auswählen
+                    </label>
+                    <div style={{maxHeight:360,overflowY:"auto",display:"grid",gap:8}}>
+                    {rows.map(item=><div key={item.key} style={{display:"flex",alignItems:"flex-start",gap:10,padding:8,background:"#171717",borderRadius:8}}>
+                      <input type="checkbox" aria-label={item.name} style={{width:18,height:18,flexShrink:0}} checked={selectedKeys.has(item.key)} disabled={saving||importLoading} onChange={e=>toggleImports([item],e.target.checked)}/>
+                      <ImportDetails item={item}/>
+                    </div>)}
+                    </div>
+                  </>}
+                </details>;
+              })}
+              <div style={{fontSize:13,color:"#aaa",marginTop:8}}>Die ausgewählten Einträge werden mit dem Tagesbericht gespeichert. Originaldaten bleiben unverändert. Regiestunden werden separat ausgewiesen.</div>
+            </div>}
+          </section>
 
           <label className="uploadBox">
             <span className="uploadIcon">📎</span>
@@ -618,7 +740,7 @@ export default function BauDokumentationPage() {
           {uploadingText && <p className="uploadingText">⏳ {uploadingText}</p>}
 
           <div className="formActions">
-            <button type="submit" className="saveButton" disabled={saving}>
+            <button type="submit" className="saveButton" disabled={saving||importLoading||Boolean(editingId&&snapshotError)}>
               {saving
                 ? "Wird gespeichert..."
                 : editingId
@@ -701,6 +823,18 @@ export default function BauDokumentationPage() {
                           </div>
                         )}
 
+                        {!!snapshots[entry.id]?.length && <div className="attachmentSection">
+                          <h5>Importierte Baustellendaten</h5>
+                          {importKinds.map(({kind,label})=>{
+                            const rows=(snapshots[entry.id]||[]).filter(x=>x.kind===kind);
+                            if(!rows.length)return null;
+                            const total=(kind==="hours"||kind==="regie")&&rows.every(x=>typeof x.quantity==="number")?rows.reduce((s,x)=>s+(x.quantity||0),0):null;
+                            return <div key={kind} style={{marginTop:12,padding:10,border:"1px solid #333",borderRadius:8}}>
+                              <h5>{label}{total!==null?" · Gesamt "+fmtQty(total)+" h":""}</h5>
+                              {rows.map(item=><div key={item.key} style={{padding:"7px 0",borderTop:"1px solid #252525"}}><ImportDetails item={item}/></div>)}
+                            </div>;
+                          })}
+                        </div>}
                         {images.length > 0 && (
                           <div className="attachmentSection">
                             <h5>📷 Bilder ({images.length})</h5>
