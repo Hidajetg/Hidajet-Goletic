@@ -556,8 +556,12 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className={isAdmin ? "solstone-original-dashboard" : undefined} style={isAdmin ? mainStyle : {...mainStyle,padding:12}}>
-      <h1 style={isAdmin ? titleStyle : {...titleStyle,fontSize:26,marginTop:8,marginBottom:8}}>STONE BOUTIQUE</h1>
+    <main className={isAdmin ? "solstone-original-dashboard solstone-brand-dashboard" : "solstone-worker-dashboard solstone-brand-dashboard"} style={isAdmin ? mainStyle : {...mainStyle,padding:12}}>
+      <div className="solstone-brand-banner">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/stone-boutique.svg" alt="Stone Boutique – Nocker &amp; Bernardi GmbH" width={400} height={93}/>
+        <h1 style={titleStyle}>STONE BOUTIQUE <span>· SolStone</span></h1>
+      </div>
 
       <h2 style={isAdmin ? subtitleStyle : { ...subtitleStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 16, marginBottom: 8 }}>
         <span>{t.welcome} {workerName}</span>
@@ -577,7 +581,7 @@ export default function DashboardPage() {
         ))}
       </div>}
 
-      <div className={isAdmin ? "solstone-original-menu" : undefined} style={isAdmin ? gridStyle : {...gridStyle, gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
+      <div className={isAdmin ? "solstone-original-menu solstone-brand-menu" : "solstone-worker-menu solstone-brand-menu"} style={isAdmin ? gridStyle : {...gridStyle, gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
         <Link href="/baustellen" style={isAdmin ? buttonStyle : {...buttonStyle,gridColumn:"1 / -1",padding:18,fontSize:19,order:0}}>
           🏗️ {t.baustelle}
         </Link>
