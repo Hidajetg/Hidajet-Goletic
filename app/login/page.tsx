@@ -304,6 +304,16 @@ export default function LoginPage() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        if(data?.code==="DEVICE_ALREADY_REGISTERED"){
+          const deviceErrors:Record<string,string>={
+            de:"Dieses Konto ist bereits mit einem anderen Gerät verbunden. Bitte den Administrator kontaktieren.",
+            ba:"Ovaj račun je već povezan s drugim uređajem. Obrati se administratoru.",
+            en:"This account is already registered on another device. Contact the administrator.",
+            cz:"Tento účet je již registrován na jiném zařízení. Kontaktujte správce.",
+            uz:"Bu hisob boshqa qurilmaga ulangan. Administratorga murojaat qiling."
+          };
+          throw new Error(deviceErrors[lang]||deviceErrors.de);
+        }
         throw new Error(data?.error || t.wrongLogin);
       }
 
