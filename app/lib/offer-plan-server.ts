@@ -24,6 +24,15 @@ export async function planContext(siteId:number) {
  return {rooms:roomList,materials,plans,sourceId};
 }
 type Actual={id:number;roomId:number;kind:"material"|"work";name:string;unit:string;quantity:number;materialId:number|null;planId:number|null;worker?:string;date?:string};
+// Conservative product-code fallback; never merge different DB 70 shapes.
+function productKey(name:string):string|null {
+ const n=norm(name).replace(/ß/g,"ss");
+ const codes=[...n.matchAll(/\b([a-z]{1,5})\s*(\d{1,4}[a-z]?)\b/g)].filter(m=>!["a","m","kg","l","stk","rolle","paket"].includes(m[1]));
+ if(codes.length!==1)return null;
+ const code=codes[0][1]+codes[0][2];
+ const shape=/innen\s*eck|inneneck/.test(n)?"inner":/aussen\s*eck|ausseneck/.test(n)?"outer":/manschette/.test(n)?"collar":/dichtbandkleber/.test(n)?"adhesive":/dichtband/.test(n)?"band":/entkopp(?:e)?lungsbahn|abdichtungsbahn/.test(n)?"membrane":null;
+ return shape?code+":"+shape:null;
+}
 export async function comparePlan(siteId:number,ctx:Awaited<ReturnType<typeof planContext>>,roomId?:number){
  const rooms=ctx.rooms.filter(r=>!roomId||r.id===roomId);if(!rooms.length)return {rows:[],unmatched:[]};
  const ids=rooms.map(r=>r.id), actual:Actual[]=[];
@@ -41,8 +50,10 @@ export async function comparePlan(siteId:number,ctx:Awaited<ReturnType<typeof pl
   const eligible=rows.map((p,i)=>({p,i})).filter(({p})=>p.roomId===a.roomId&&p.kind===a.kind&&normalizeUnit(p.unit)===a.unit);
   const byLink=eligible.filter(({p})=>a.planId!==null&&p.legacyId===a.planId);
   const candidates=byLink.length?byLink:eligible.filter(({p})=>(a.materialId!==null&&p.materialId===a.materialId)||[p.name,...Object.values(p.names||{})].some(n=>norm(n)===norm(a.name)));
-  if(candidates.length!==1){unmatched.push(a);continue;}
-  const i=candidates[0].i;matched.set(i,[...(matched.get(i)||[]),a]);
+  const key=a.kind==="material"?productKey(a.name):null;
+  const resolved=candidates.length===0&&key?eligible.filter(({p})=>p.materialId==null&&[p.name,...Object.values(p.names||{})].some(n=>productKey(n)===key)):candidates;
+  if(resolved.length!==1){unmatched.push(a);continue;}
+  const i=resolved[0].i;matched.set(i,[...(matched.get(i)||[]),a]);
  }
  return {rows:rows.map((p,i)=>{const entries=matched.get(i)||[];return {...p,roomName:rooms.find(r=>r.id===p.roomId)?.name||"",actual:entries.length?entries.reduce((s,a)=>s+a.quantity,0):null,entries}}),unmatched};
 }
