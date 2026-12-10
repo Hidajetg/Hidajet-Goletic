@@ -146,7 +146,7 @@ jobs:
           if (!gradle.includes('applicationId "com.solstone.baustelle"')) throw Error('Stable Android package was modified');
           if (!gradle.includes('SOLSTONE_VERSION_CODE')) throw Error('versionCode CI override missing');
           const java = fs.readFileSync('android/app/src/main/java/com/solstone/baustelle/MainActivity.java','utf8');
-          if (java.includes('addFlags(WindowManager.LayoutParams.FLAG_SECURE)')) throw Error('Screenshot blocking unexpectedly enabled');
+          if (!java.includes('setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)') || !java.includes('clearFlags(WindowManager.LayoutParams.FLAG_SECURE)') || !java.includes('authenticated') || !java.includes('admin".equals')) throw Error('Role-dependent secure screenshot policy missing');
           JS
 
       - name: Build unsigned Android release for signing

@@ -6,6 +6,17 @@ import android.content.pm.ApplicationInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.WindowManager;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
 import android.os.SystemClock;
 import android.os.Environment;
 import android.webkit.CookieManager;
@@ -35,25 +46,132 @@ public class MainActivity extends BridgeActivity {
     private static final long EXIT_INTERVAL_MS = 2000L;
     private long lastBackAt = -EXIT_INTERVAL_MS;
     private Toast backToast;
+    private final Handler captureHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService captureExecutor = Executors.newSingleThreadExecutor();
+    private String checkedSession = "";
+    private long checkedAt = 0;
+    private int captureEpoch = 0;
+    private boolean captureChecking = false;
+    private final Runnable captureTick = new Runnable() {
+        @Override public void run() {
+            if (!foreground || isFinishing() || isDestroyed()) return;
+            checkCapturePermission();
+            captureHandler.postDelayed(this, 250);
+        }
+    };
+
+    private void protectCapture() {
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+    }
+
+    private void resetCapturePermission() {
+        captureEpoch++;
+        captureChecking = false;
+        checkedSession = "";
+        checkedAt = 0;
+        protectCapture();
+    }
+
+    private static String sessionCookie(String cookies) {
+        if (cookies == null) return "";
+        for (String part : cookies.split(";")) {
+            String cookie = part.trim();
+            if (cookie.startsWith("solstone_session=")) return cookie;
+        }
+        return "";
+    }
+
+    private void checkCapturePermission() {
+        if (bridge == null || bridge.getWebView() == null) { protectCapture(); return; }
+        String origin = bridge.getServerUrl();
+        String url = bridge.getWebView().getUrl();
+        if (!sameAppOrigin(url, origin) || !sameAppOrigin(origin, "https://solstone.vercel.app")) {
+            resetCapturePermission(); return;
+        }
+        String path = Uri.parse(url).getPath();
+        if (path == null || path.equals("/") || path.startsWith("/login")) {
+            resetCapturePermission(); return;
+        }
+        final String endpoint = "https://solstone.vercel.app/api/auth/login";
+        String cookieHeader = CookieManager.getInstance().getCookie(endpoint);
+        final String session = sessionCookie(cookieHeader);
+        if (session.isEmpty()) { resetCapturePermission(); return; }
+        if (!session.equals(checkedSession)) {
+            resetCapturePermission();
+            checkedSession = session;
+        }
+        if (captureChecking || SystemClock.elapsedRealtime() - checkedAt < 20000L && checkedAt != 0) return;
+        captureChecking = true;
+        final int epoch = captureEpoch;
+        final String requestCookies = cookieHeader;
+        captureExecutor.execute(() -> {
+            boolean allowed = false;
+            HttpsURLConnection connection = null;
+            try {
+                connection = (HttpsURLConnection) new URL(endpoint).openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(5000);
+                connection.setUseCaches(false);
+                connection.setRequestProperty("Cookie", requestCookies);
+                connection.setRequestProperty("Accept", "application/json");
+                if (connection.getResponseCode() == 200) {
+                    try (InputStream input = connection.getInputStream(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                        byte[] bytes = new byte[2048];
+                        int n;
+                        while ((n = input.read(bytes)) != -1) {
+                            if (output.size() + n > 16384) throw new IllegalStateException("Response too large");
+                            output.write(bytes, 0, n);
+                        }
+                        JSONObject json = new JSONObject(new String(output.toByteArray(), StandardCharsets.UTF_8));
+                        JSONObject user = json.optJSONObject("user");
+                        allowed = json.optBoolean("authenticated", false) && user != null && "admin".equals(user.optString("role"));
+                    }
+                }
+            } catch (Exception ignored) {
+                // Default secure on failure. Never log cookies or identity.
+            } finally { if (connection != null) connection.disconnect(); }
+            final boolean admin = allowed;
+            runOnUiThread(() -> {
+                if (epoch != captureEpoch || !foreground || isDestroyed() || isFinishing()) return;
+                captureChecking = false;
+                checkedAt = SystemClock.elapsedRealtime();
+                String current = bridge != null && bridge.getWebView() != null ? bridge.getWebView().getUrl() : null;
+                String currentPath = current == null ? null : Uri.parse(current).getPath();
+                boolean stillSame = sameAppOrigin(current, endpoint) && currentPath != null &&
+                    !currentPath.equals("/") && !currentPath.startsWith("/login") &&
+                    session.equals(sessionCookie(CookieManager.getInstance().getCookie(endpoint)));
+                if (admin && stillSame) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                else protectCapture();
+            });
+        });
+    }
 
     @Override public void onResume() {
         super.onResume(); foreground = true;
+        resetCapturePermission();
+        captureHandler.removeCallbacks(captureTick);
+        captureHandler.post(captureTick);
         if (updater != null) updater.onResume();
     }
     @Override public void onPause() {
         foreground = false;
+        captureHandler.removeCallbacks(captureTick);
+        resetCapturePermission();
         lastBackAt = -EXIT_INTERVAL_MS;
         if (backToast != null) backToast.cancel();
         super.onPause();
     }
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        protectCapture();
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
 
         registerPlugin(SolstonePushPlugin.class);
         super.onCreate(savedInstanceState);
+        protectCapture();
         updater = new SolstoneUpdateChecker(this);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { handleAppBack(); }
@@ -176,6 +294,9 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override public void onDestroy() {
+        captureHandler.removeCallbacks(captureTick);
+        captureEpoch++;
+        captureExecutor.shutdownNow();
         if (updater != null) updater.close();
         super.onDestroy();
     }
