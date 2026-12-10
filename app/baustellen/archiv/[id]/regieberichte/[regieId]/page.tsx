@@ -275,8 +275,21 @@ export default function ArchivSingleRegieberichtPage() {
     setLoading(false);
   }
 
+  const reportExportTitle = ["Regiebericht", String(baustelle?.naziv || "Baustelle " + baustelleId).trim(), "Nr. " + (berichtNr.trim() || "-")].join(" - ");
+
   function exportPrint() {
-    window.print();
+    // Chromium uses the page title as the suggested PDF filename.
+    const previousTitle = document.title;
+    document.title = reportExportTitle.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").replace(/\s+/g, " ").trim();
+    const restoreTitle = () => { document.title = previousTitle; };
+    window.addEventListener("afterprint", restoreTitle, { once: true });
+    try {
+      window.print();
+    } catch (error) {
+      window.removeEventListener("afterprint", restoreTitle);
+      restoreTitle();
+      throw error;
+    }
   }
 
   if (!accessChecked) {
@@ -424,7 +437,7 @@ export default function ArchivSingleRegieberichtPage() {
               )}
 
               <div>
-                <div style={styles.documentTitle}>REGIEBERICHT</div>
+                <div style={{...styles.documentTitle, overflowWrap:"anywhere"}}>REGIEBERICHT – {baustelle?.naziv || `Baustelle ${baustelleId}`} – Nr. {berichtNr || "-"}</div>
                 <div style={styles.documentSub}>
                   Tagesbericht / Regiearbeit
                 </div>
@@ -579,7 +592,7 @@ export default function ArchivSingleRegieberichtPage() {
         >
           <div style={styles.beilageHeader}>
             <div>
-              <strong>REGIEBERICHT Nr. {berichtNr || "-"}</strong>
+              <strong>REGIEBERICHT – {baustelle?.naziv || `Baustelle ${baustelleId}`} – Nr. {berichtNr || "-"}</strong>
               <br />
               Fotobeilage {index + 1}
             </div>
@@ -602,7 +615,7 @@ export default function ArchivSingleRegieberichtPage() {
         <section className="print-sheet beilage-sheet" style={styles.beilageSheet}>
           <div style={styles.beilageHeader}>
             <div>
-              <strong>REGIEBERICHT Nr. {berichtNr || "-"}</strong>
+              <strong>REGIEBERICHT – {baustelle?.naziv || `Baustelle ${baustelleId}`} – Nr. {berichtNr || "-"}</strong>
               <br />
               PDF-Beilagen
             </div>
