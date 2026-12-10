@@ -473,6 +473,7 @@ export default function BaustelleDetailPage() {
   const [workerRole, setWorkerRole] = useState("");
   const [lang, setLang] = useState("de");
   const [loading, setLoading] = useState(true);
+  const [deletingSite, setDeletingSite] = useState(false);
 
   const [showInfoForm, setShowInfoForm] = useState(false);
   const [infoField, setInfoField] = useState("google_maps");
@@ -823,66 +824,6 @@ export default function BaustelleDetailPage() {
     await loadInfo();
   }
 
-  async function countRows(
-    tableName: string
-  ) {
-    const { count } =
-      await supabase
-        .from(tableName)
-        .select("*", {
-          count: "exact",
-          head: true,
-        })
-        .eq(
-          "baustelle_id",
-          baustelleId
-        );
-
-    return count || 0;
-  }
-
-  async function checkIfBaustelleHasEntries() {
-    const prostorijeCount =
-      await countRows(
-        "prostorije"
-      );
-
-    const satiCount =
-      await countRows(
-        "baustelle_hours"
-      );
-
-    const materijalCount =
-      await countRows(
-        "material_entries"
-      );
-
-    const roomMaterialCount =
-      await countRows(
-        "room_material"
-      );
-
-    const photosCount =
-      await countRows(
-        "room_photos"
-      );
-
-    const produktivnostCount =
-      await countRows(
-        "produktivnost"
-      );
-
-    return (
-      prostorijeCount +
-        satiCount +
-        materijalCount +
-        roomMaterialCount +
-        photosCount +
-        produktivnostCount >
-      0
-    );
-  }
-
   async function archiveBaustelle() {
     if (!isAdmin) return;
     const ok = confirm(
@@ -916,49 +857,42 @@ export default function BaustelleDetailPage() {
   }
 
   async function deleteBaustelle() {
-    if (!isAdmin) return;
-    const hasEntries =
-      await checkIfBaustelleHasEntries();
-
-    if (
-      hasEntries &&
-      workerRole !== "admin"
-    ) {
-      alert(
-        t.hasEntriesNoAdmin
-      );
-
-      return;
-    }
-
-    const ok = confirm(
-      hasEntries
-        ? t.deleteWithEntries
-        : t.deleteEmpty
-    );
-
-    if (!ok) return;
-
-    const { error } =
-      await supabase
-        .from("baustellen")
-        .delete()
-        .eq(
-          "id",
-          baustelleId
-        );
-
-    if (error) {
-      alert(
-        t.errorDelete +
-          ": " +
-          error.message
-      );
-
-      return;
-    }
-
-    router.push("/baustellen");
+    if (!isAdmin || deletingSite) return;
+    const siteName = String(baustelle?.naziv || baustelle?.name || baustelleId);
+    const warning = ({
+      de: "Diese Baustelle endgültig löschen? Der zugehörige Baustellenchat, Regieberichte, Kalendereinträge und weitere direkt verknüpfte Daten können dabei dauerhaft gelöscht werden. Wenn du die Dokumentation behalten willst, verwende stattdessen Archivieren.",
+      ba: "Trajno obrisati ovo gradilište? Pripadajući grupni chat, režijski izvještaji, kalendarski unosi i drugi direktno povezani podaci mogu biti trajno obrisani. Za čuvanje dokumentacije koristi Zatvori Baustelle (arhiva).",
+      en: "Permanently delete this site? Its site chat, daywork reports, calendar entries and other directly linked records may be permanently deleted. To keep the documentation, archive the site instead.",
+      uz: "Bu obyekt butunlay o‘chirilsinmi? Obyekt chati, hisobotlar, taqvim yozuvlari va boshqa bog‘langan ma’lumotlar butunlay o‘chirilishi mumkin. Hujjatlarni saqlash uchun arxivlashdan foydalaning.",
+      cz: "Trvale smazat tuto stavbu? Chat stavby, výkazy, kalendář a další přímo propojené záznamy mohou být trvale smazány. Chcete-li dokumentaci zachovat, stavbu archivujte."
+    } as Record<string,string>)[lang] || "Baustelle endgültig löschen?";
+    if (!confirm(siteName + "\n\n" + warning)) return;
+    setDeletingSite(true);
+    try {
+      const response = await fetch("/api/admin/delete-baustelle", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ siteId: baustelleId, confirm: true }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.ok !== true) {
+        const messages = ({
+          de: response.status === 403 ? "Bitte erneut als Administrator anmelden." : "Die Baustelle konnte nicht gelöscht werden. Bitte aktualisieren und erneut versuchen.",
+          ba: response.status === 403 ? "Prijavi se ponovo kao administrator." : "Gradilište nije obrisano. Osvježi aplikaciju i pokušaj ponovo.",
+          en: response.status === 403 ? "Please sign in again as an administrator." : "The site could not be deleted. Refresh and retry.",
+          uz: response.status === 403 ? "Administrator sifatida qayta kiring." : "Obyekt o‘chirilmadi. Yangilang va qayta urinib ko‘ring.",
+          cz: response.status === 403 ? "Přihlaste se znovu jako správce." : "Stavbu se nepodařilo smazat. Obnovte stránku a zkuste znovu."
+        } as Record<string,string>);
+        alert(messages[lang] || messages.de);
+        return;
+      }
+      router.push("/baustellen");
+      router.refresh();
+    } catch (error) {
+      console.error("Site deletion failed", error);
+      alert(t.errorDelete);
+    } finally { setDeletingSite(false); }
   }
 
   const visibleInfoFields =
@@ -1543,9 +1477,8 @@ export default function BaustelleDetailPage() {
         </button>
 
         <button
-          onClick={
-            deleteBaustelle
-          }
+          onClick={deleteBaustelle}
+          disabled={deletingSite}
           style={
             deleteButtonStyle
           }
