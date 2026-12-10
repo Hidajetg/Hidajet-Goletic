@@ -2,6 +2,8 @@
 import { capturePickedFile } from "../../lib/capture-picked-files";
 
 import Link from "next/link";
+import OfferMaterialPlan from "./OfferMaterialPlan";
+import OfferPlanView from "../../components/OfferPlanView";
 import { useCallback, useEffect, useState } from "react";
 import { useNativeBack } from "../../lib/use-native-back";
 import { confirmUnsavedBack } from "../../components/NativeBackGuard";
@@ -115,7 +117,7 @@ export default function AdminAiEntries() {
             style={{...button,background:"#c35d14",opacity:converting?.6:1}}>
             {converting?"AI obrađuje ponudu...":"✨ Pretvori ponudu uz AI"}
           </button>
-          <small style={{color:"#e7c6a2"}}>AI može pogriješiti. Obavezno provjeri količine i cijene. Automatski se ne mijenjaju prostorije, pozicije ni materijal.</small>
+          <small style={{color:"#e7c6a2"}}>AI može pogriješiti. Obavezno provjeri količine i cijene. Nakon spremanja nacrta pripremi i potvrdi plan. Ponuda i stvarni unosi ostaju odvojeni.</small>
         </section>}
         <label>Naslov
           <input required minLength={2} maxLength={180} value={title} onChange={e=>setTitle(e.target.value)} style={{...control,marginTop:7}} placeholder="Npr. Priprema hidroizolacije"/>
@@ -132,6 +134,7 @@ export default function AdminAiEntries() {
         {entries.length===0?<p style={{color:"#aaa"}}>Još nema unosa.</p>:entries.map(e=><article key={e.id} style={{borderTop:"1px solid #333",padding:"12px 0"}}>
           <strong>{sites.find(s=>s.id===e.baustelle_id)?.naziv||"Baustelle"} · {e.title}</strong>
           <small style={{display:"block",color:"#aaa"}}>{e.kind} · {e.status} · {e.created_by} · {new Date(e.created_at).toLocaleDateString("de-AT")}</small>
+          {e.kind==="angebot"&&<><OfferMaterialPlan entryId={e.id}/><details style={{marginTop:10}}><summary>Uporedi ponudu sa stvarnim unosima</summary><OfferPlanView siteId={String(e.baustelle_id)}/></details></>}
           <p style={{whiteSpace:"pre-wrap",marginBottom:0}}>{e.source_text}</p>
         </article>)}
       </section>

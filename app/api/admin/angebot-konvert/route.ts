@@ -110,6 +110,7 @@ export async function POST(req: NextRequest) {
     "Prikaži: 1) Angebotsdaten, 2) LV-Positionen (broj, opis, količina, jedinica, cijena ako je eksplicitna),",
     "3) Arbeitsablauf / Hinweise, 4) Materialangaben (samo eksplicitno navedene), 5) Offene Fragen / zu prüfen.",
     "Zadrži važne opise izvođenja i tehničke zahtjeve. Bez neprovjerenih pretpostavki.",
+    "Za svaku prostoriju napiši njen naziv na samostalnoj liniji. Svaku LV poziciju piši kao broj | količina jedinica | opis | EP | GP. Odvojeno označi radove i materijale.",
     "Za stavke koje možda nedostaju napiši da ih administrator mora provjeriti.",
     "Ovo je samo nacrt za administrativnu provjeru; ne šalji materijal niti upisuj u bazu.",
     "Odgovori običnim tekstom s jasnim naslovima, maksimalno 11.000 znakova.",

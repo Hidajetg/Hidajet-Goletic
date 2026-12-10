@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import OfferPlanView from "../../../../../components/OfferPlanView";
 import { useParams, useSearchParams } from "next/navigation";
 import { supabase } from "../../../../../lib/supabase";
 
@@ -523,6 +524,7 @@ export default function ProduktivnostPage() {
       </Link>
 
       <h1 style={styles.title}>{t.title}</h1>
+      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="work" lang={lang} refreshKey={unosi}/>
 
       {!aktivnaPozicija && (
         <section style={styles.box}>

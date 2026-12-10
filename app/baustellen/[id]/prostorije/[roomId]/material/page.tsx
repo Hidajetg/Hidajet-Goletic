@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import OfferPlanView from "../../../../../components/OfferPlanView";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../../../lib/supabase";
 import { type AppLanguage, readAppLanguage } from "../../../../../lib/language";
@@ -583,6 +584,7 @@ export default function RoomMaterialPage() {
         {baustelleTitle} / {roomTitle}
       </div>
 
+      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="material" lang={lang} refreshKey={roomMaterial}/>
       <section style={styles.freeBox}>
         <h2 style={styles.subtitle}>{t.freeMaterial}</h2>
 
