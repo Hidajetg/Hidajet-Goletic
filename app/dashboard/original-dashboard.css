@@ -124,3 +124,51 @@
 @media (max-width: 1040px) {
   .solstone-worker-overview { width: 100%; }
 }
+
+/* Brand refresh: only dashboard layout; preserve original controls and alert colors. */
+.solstone-brand-dashboard {
+ --brand-orange:#f58220; --brand-panel:#151515; --brand-line:#343434;
+ max-width:1920px; width:100%; margin-inline:auto; padding:clamp(13px,1.8vw,34px) !important;
+ background: radial-gradient(ellipse at 4% 0%, #21180f 0, #0d0d0d 34%, #090909 72%) !important;
+ box-sizing:border-box; overflow-x:hidden;
+}
+.solstone-brand-banner {display:flex;align-items:center;gap:21px;padding:13px 0 21px;border-bottom:1px solid var(--brand-line);margin-bottom:13px}
+.solstone-brand-banner img {width:clamp(185px,24vw,310px);height:auto;max-width:100%;object-fit:contain;display:block;border-radius:5px}
+.solstone-brand-banner h1 {font-size:clamp(16px,2vw,26px)!important;font-weight:700;letter-spacing:.04em;margin:0!important;color:#f4f4f4!important;line-height:1.25}
+.solstone-brand-banner h1 span {font-size:.64em;color:#aaa;font-weight:500;white-space:nowrap}
+.solstone-brand-dashboard > h2 {font-size:clamp(16px,1.4vw,21px)!important;font-weight:600!important;margin:13px 0!important}
+.solstone-brand-menu {margin-bottom:21px!important;gap:13px!important}
+.solstone-brand-menu > a,.solstone-brand-menu > button {min-width:0;min-height:55px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;box-sizing:border-box;overflow-wrap:anywhere;line-height:1.35;position:relative;border:1px solid #ffffff24!important;border-radius:13px!important;padding:10px!important;transition:filter .15s,transform .15s}
+.solstone-brand-menu > a[href="/baustellen"] {background:#f58220!important;color:#17100a!important;font-weight:800!important}
+.solstone-brand-menu > a:focus-visible,.solstone-brand-menu > button:focus-visible {outline:3px solid #ffd29f;outline-offset:3px}
+.solstone-brand-menu > a:active,.solstone-brand-menu > button:active {transform:scale(.985)}
+@media(hover:hover) {.solstone-brand-menu > a:hover,.solstone-brand-menu > button:hover {filter:brightness(1.12)}}
+.solstone-brand-dashboard .solstone-original-panel {background:var(--brand-panel);border-color:var(--brand-line);padding:13px;border-radius:13px}
+.solstone-brand-dashboard .solstone-original-overview {gap:13px}
+.solstone-brand-dashboard .solstone-panel-head {margin-bottom:13px}
+.solstone-brand-dashboard .solstone-panel-head > strong {font-size:14px}
+.solstone-brand-dashboard .solstone-panel-actions > button {min-height:34px;min-width:34px}
+.solstone-brand-dashboard .solstone-panel-actions > a {padding:8px;font-size:12px}
+.solstone-brand-dashboard .solstone-week-table th,.solstone-brand-dashboard .solstone-week-table td {font-size:12px;padding:6px}
+.solstone-brand-dashboard .solstone-cell-site {font-size:12px}
+.solstone-brand-dashboard .solstone-cell-site small {font-size:10px}
+.solstone-brand-dashboard .solstone-original-info {margin-top:13px!important;margin-bottom:13px!important}
+.solstone-brand-dashboard .solstone-daily-feed {max-height:340px}
+.solstone-brand-dashboard .solstone-daily-entry {padding:10px;gap:8px}
+.solstone-brand-dashboard .solstone-daily-entry strong,.solstone-brand-dashboard .solstone-daily-entry div div,.solstone-brand-dashboard .solstone-daily-entry small {font-size:12px}
+.solstone-brand-dashboard .solstone-question-line {font-size:13px;padding:9px}
+.solstone-brand-dashboard.solstone-original-dashboard .solstone-original-menu {grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:13px!important}
+.solstone-brand-dashboard .solstone-original-menu > a,.solstone-brand-dashboard .solstone-original-menu > button {min-height:68px;font-size:14px!important;padding:10px!important}
+.solstone-brand-dashboard .solstone-original-duo {grid-template-columns:minmax(0,1.618fr) minmax(0,1fr);gap:13px}
+.solstone-worker-dashboard {max-width:760px;padding-bottom:34px!important}
+.solstone-worker-dashboard .solstone-brand-banner {gap:8px;flex-wrap:wrap;padding:8px 0 13px}
+.solstone-worker-dashboard .solstone-brand-banner img {width:clamp(180px,55vw,260px)}
+.solstone-worker-dashboard .solstone-brand-banner h1 {font-size:14px!important}
+.solstone-worker-menu {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin-bottom:13px!important}
+.solstone-worker-menu > a,.solstone-worker-menu > button {min-height:52px;font-size:14px!important;padding:10px!important}
+.solstone-worker-menu > a[href="/baustellen"],.solstone-worker-menu > a[href="/kalendar"] {min-height:84px;font-size:19px!important;grid-column:auto!important}
+.solstone-worker-dashboard .solstone-worker-overview {width:100%;margin-top:13px!important}
+@media(max-width:1250px){.solstone-brand-dashboard.solstone-original-dashboard .solstone-original-menu{grid-template-columns:repeat(5,minmax(0,1fr))!important}.solstone-brand-dashboard .solstone-original-duo{grid-template-columns:1fr}}
+@media(max-width:800px){.solstone-brand-dashboard.solstone-original-dashboard .solstone-original-menu{grid-template-columns:repeat(3,minmax(0,1fr))!important}.solstone-brand-dashboard .solstone-brand-banner h1{font-size:16px!important}}
+@media(max-width:540px){.solstone-brand-dashboard{padding:13px 13px 80px!important}.solstone-brand-dashboard.solstone-original-dashboard .solstone-original-menu{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}.solstone-brand-banner{flex-wrap:wrap;gap:8px;padding:8px 0 13px}.solstone-brand-banner img{width:205px}.solstone-brand-dashboard .solstone-original-panel{padding:10px}.solstone-brand-dashboard .solstone-week-table{min-width:540px}.solstone-worker-menu > a[href="/baustellen"],.solstone-worker-menu > a[href="/kalendar"]{min-height:81px;font-size:16px!important}.solstone-brand-dashboard .solstone-panel-head > strong{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.solstone-brand-menu > a,.solstone-brand-menu > button{transition:none}}
