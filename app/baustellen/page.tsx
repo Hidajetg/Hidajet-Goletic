@@ -141,7 +141,7 @@ export default function BaustellenPage() {
 
       <h1 style={titleStyle}>{t.title}</h1>
 
-      <p style={{ color: "#aaa", marginBottom: "40px" }}>{t.overview}</p>
+      <p style={{ color: "#aaa", marginBottom: "21px" }}>{t.overview}</p>
 
       {isAdmin&&<div style={boxStyle}>
         <h2 style={{ marginBottom: "20px" }}>+ {t.newSite}</h2>
@@ -208,7 +208,7 @@ const topNavStyle: any = {
   display: "flex",
   justifyContent: "space-between",
   alignItems: "center",
-  marginBottom: "25px",
+  marginBottom: "13px",
 };
 
 const backLinkStyle: any = {
@@ -229,9 +229,10 @@ const archiveLinkStyle: any = {
 };
 
 const titleStyle: any = {
-  fontSize: "clamp(30px, 7vw, 64px)",
+  fontSize: "clamp(22px, 2.4vw, 32px)",
   fontWeight: "bold",
-  marginBottom: "10px",
+  lineHeight: 1.2,
+  margin: "0 0 8px",
 };
 
 const boxStyle: any = {
