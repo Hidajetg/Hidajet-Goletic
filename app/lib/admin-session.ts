@@ -9,6 +9,7 @@ export type AppSession = {
   role: "admin" | "worker";
   exp: number;
   purpose?: "chat";
+  deviceBinding?: string;
 };
 
 function getSecret() {
