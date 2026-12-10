@@ -199,6 +199,7 @@ export default function BauDokumentationPage() {
   const [importLoading,setImportLoading]=useState(false);
   const [importError,setImportError]=useState("");
   const requestId=useRef(0);
+  const [formCycle,setFormCycle]=useState(0);
 
   function clearImportSelection(items:ImportItem[] = []) {
     requestId.current++;
@@ -262,7 +263,7 @@ export default function BauDokumentationPage() {
     if(!editingId&&datum&&localStorage.getItem("worker_role")==="admin")void loadImportCandidates();
     // New date/site: load once, without reselecting manually deselected items.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[baustelleId,datum,editingId]);
+  },[baustelleId,datum,editingId,formCycle]);
 
   const groupedEntries = useMemo(() => {
     const groups: Record<string, DokumentEintrag[]> = {};
@@ -348,6 +349,7 @@ export default function BauDokumentationPage() {
   function resetForm() {
     setEditingId(null);
     clearImportSelection();
+    setFormCycle(n=>n+1);
     setDatum(todayInputValue());
     setTitel("");
     setBeschreibung("");
@@ -715,9 +717,11 @@ export default function BauDokumentationPage() {
               </details>}
               {importKinds.map(({kind,label})=>{
                 const rows=candidates.filter(x=>x.kind===kind);
-                const count=rows.filter(x=>selectedKeys.has(x.key)).length;
+                const selectedRows=rows.filter(x=>selectedKeys.has(x.key));
+                const count=selectedRows.length;
+                const sum=(kind==="hours"||kind==="regie")&&count>0&&selectedRows.every(x=>typeof x.quantity==="number")?selectedRows.reduce((n,x)=>n+(x.quantity||0),0):null;
                 return <details key={kind} style={{borderTop:"1px solid #333",padding:"10px 0"}}>
-                  <summary style={{cursor:"pointer",fontWeight:700}}>{label} ({count}/{rows.length})</summary>
+                  <summary style={{cursor:"pointer",fontWeight:700}}>{label} ({count}/{rows.length}){sum!==null?" · "+fmtQty(sum)+" h":""}</summary>
                   {rows.length===0?<p style={{color:"#aaa",fontSize:13}}>Keine Einträge für dieses Datum.</p>:<>
                     <label style={{display:"flex",flexDirection:"row",alignItems:"center",margin:"8px 0",fontSize:13}}>
                       <input type="checkbox" style={{width:18,height:18,flexShrink:0}} checked={count===rows.length} disabled={saving||importLoading} onChange={e=>toggleImports(rows,e.target.checked)}/> Alle {label} auswählen
