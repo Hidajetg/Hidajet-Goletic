@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { createSessionToken, verifySessionToken } from "../../../lib/admin-session";
 import { supabaseAdmin } from "../../../lib/supabase-admin";
 import { isSameOriginChatMutation, chatError } from "../../../lib/team-chat";
+import { getVerifiedAppUser } from "../../../lib/verified-dashboard-admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +20,8 @@ export async function POST(request: NextRequest) {
   if (!isSameOriginChatMutation(request)) return chatError("Neispravan zahtjev.", 403);
   const cookieStore = await cookies();
   const ordinary = verifySessionToken(cookieStore.get("solstone_session")?.value);
-  if (!ordinary || !/^\d+$/.test(String(ordinary.id))) {
+  const verified=await getVerifiedAppUser();
+  if (!ordinary || !verified || verified.id!==ordinary.id || !/^\d+$/.test(String(ordinary.id))) {
     return chatError("Prijavi se u Solstone aplikaciju.", 401);
   }
   try {
@@ -76,6 +78,7 @@ export async function POST(request: NextRequest) {
       name:String(worker.name),
       role:String(worker.role).toLowerCase()==="admin" ? "admin" : "worker",
       purpose:"chat",
+      deviceBinding:ordinary.deviceBinding,
     },7);
     const response = NextResponse.json({ success:true }, {
       headers:{"Cache-Control":"no-store"},

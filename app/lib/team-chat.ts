@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { verifySessionToken } from "./admin-session";
 import { supabaseAdmin } from "./supabase-admin";
+import { getVerifiedAppUser } from "./verified-dashboard-admin";
 
 export const CHAT_BUCKET = "solstone-team-chat";
 export const CHAT_LANGS = ["de", "ba", "uz", "cz", "en"] as const;
@@ -37,21 +38,10 @@ export async function getChatUser(): Promise<ChatUser | null> {
   if (!session || !chatSession || session.id !== chatSession.id ||
       !/^\d+$/.test(String(session.id))) return null;
 
-  // Never trust roles, names or worker ids from localStorage, query strings,
-  // request bodies or even a stale signed session alone.
-  const { data, error } = await supabaseAdmin
-    .from("workers")
-    .select("id,name,role,active")
-    .eq("id", session.id)
-    .maybeSingle();
-
-  if (error || !data || data.active !== true || !data.name) return null;
-
-  return {
-    id: String(data.id),
-    name: String(data.name),
-    isAdmin: String(data.role || "").toLowerCase() === "admin",
-  };
+  const user=await getVerifiedAppUser();
+  if(!user||user.id!==session.id||chatSession.role!==session.role||
+     (session.role==="worker"&&chatSession.deviceBinding!==session.deviceBinding))return null;
+  return {id:user.id,name:user.name,isAdmin:user.isAdmin};
 }
 
 export function currentViennaDate() {

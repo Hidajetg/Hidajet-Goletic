@@ -9,6 +9,7 @@ import TeamChatWidget from "./components/TeamChatWidget";
 import TeamChatAlerts from "./components/TeamChatAlerts";
 import SolstoneAIEntry from "./components/SolstoneAIEntry";
 import NativeBackGuard from "./components/NativeBackGuard";
+import WorkerDeviceSessionGuard from "./components/WorkerDeviceSessionGuard";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -50,6 +51,7 @@ export default function RootLayout({
         <WorkerMissingEntries />
         {children}
         <NativeBackGuard />
+        <WorkerDeviceSessionGuard />
       </body>
     </html>
   );
