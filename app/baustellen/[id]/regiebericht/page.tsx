@@ -1,5 +1,6 @@
 "use client";
 import { capturePickedFiles } from "../../../lib/capture-picked-files";
+import RegieImport, { type RegieSource } from "./RegieImport";
 
 
 import { useEffect, useState } from "react";
@@ -166,6 +167,9 @@ export default function RegieberichtPage() {
   const [datum, setDatum] = useState(new Date().toISOString().split("T")[0]);
   const [auftraggeber, setAuftraggeber] = useState("");
   const [bauleiter, setBauleiter] = useState("");
+  const [siteManager, setSiteManager] = useState("");
+  const [managerEdited, setManagerEdited] = useState(false);
+  const [importedKeys, setImportedKeys] = useState<string[]>([]);
   const [ort, setOrt] = useState("");
   const [arbeiten, setArbeiten] = useState("");
 
@@ -332,6 +336,9 @@ export default function RegieberichtPage() {
 
 
   async function loadFirstMeta() {
+    const managerResult = await supabase.from("baustelle_info").select("ansprechpartner,note_de,note_bs").eq("baustelle_id",Number(baustelleId)).eq("type","ansprechpartner").is("room_id",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
+    const manager = String(managerResult.data?.ansprechpartner || managerResult.data?.note_de || managerResult.data?.note_bs || "").trim();
+    if (!managerResult.error) { setSiteManager(manager); if (!activeBerichtId && manager) setBauleiter(prev=>prev||manager); }
     const { data, error } = await supabase
       .from("regieberichte")
       .select("id, auftraggeber, bauleiter")
@@ -350,7 +357,7 @@ export default function RegieberichtPage() {
 
       if (!activeBerichtId) {
         setAuftraggeber(data.auftraggeber || "");
-        setBauleiter(data.bauleiter || "");
+        setBauleiter(prev => prev || manager || data.bauleiter || "");
       }
     } else {
       setFirstMeta(null);
@@ -449,7 +456,9 @@ export default function RegieberichtPage() {
     setBerichtNr(nextNr);
     setDatum(new Date().toISOString().split("T")[0]);
     setAuftraggeber(firstMeta?.auftraggeber || baustelle?.auftraggeber || "");
-    setBauleiter(firstMeta?.bauleiter || "");
+    setBauleiter(siteManager || firstMeta?.bauleiter || "");
+    setManagerEdited(false);
+    setImportedKeys([]);
     setOrt(baustelle?.lokacija || "");
     setArbeiten("");
     setSelectedRoom("");
@@ -527,6 +536,8 @@ export default function RegieberichtPage() {
     setDatum(bericht.datum || new Date().toISOString().split("T")[0]);
     setAuftraggeber(bericht.auftraggeber || "");
     setBauleiter(bericht.bauleiter || "");
+    setManagerEdited(false);
+    setImportedKeys([]);
     setOrt(bericht.ort || "");
     setArbeiten(bericht.ausgefuehrte_arbeiten || "");
 
@@ -754,6 +765,29 @@ export default function RegieberichtPage() {
     setPhotoNote("");
   }
 
+  async function importSiteRows(rows: RegieSource[]) {
+    const chosen=rows.filter(r=>!importedKeys.includes(r.key));
+    const copied:any[]=[];
+    // Create independent report attachments; never modify the original photo.
+    for(const r of chosen.filter(x=>x.kind==="photo")){
+      if(!r.url)continue;
+      const response=await fetch(r.url);
+      if(!response.ok)throw Error(t.fileAlert+" ("+r.name+")");
+      const blob=await response.blob();
+      const type=blob.type||"";
+      if(!type.startsWith("image/")&&type!=="application/pdf")throw Error(t.fileAlert+" ("+r.name+")");
+      const extension=type==="application/pdf"?"pdf":type==="image/png"?"png":type==="image/webp"?"webp":type==="image/heic"?"heic":"jpg";
+      const file=new File([blob],"site-"+r.key.replace(/[^a-z0-9-]/gi,"-")+"."+extension,{type});
+      copied.push({file,preview:URL.createObjectURL(file),photo_url:null,note:[r.roomName,r.note].filter(Boolean).join(" · "),kind:type==="application/pdf"?"pdf":"image",file_name:file.name,sourceKey:r.key});
+    }
+    const works=chosen.filter(x=>x.kind==="work").map(r=>[r.roomName,[r.name,r.quantity==null?"":r.quantity+" "+(r.unit||"")].filter(Boolean).join(" – "),r.note].filter(Boolean).join(": "));
+    if(works.length)setArbeiten(prev=>[prev.trim(),...works].filter(Boolean).join("\n"));
+    setMaterialRows(prev=>[...prev,...chosen.filter(x=>x.kind==="material").map(r=>({material_id:r.materialId??null,bezeichnung:r.name,menge:r.quantity,einheit:r.unit||"",sourceKey:r.key}))]);
+    setPhotos(prev=>[...prev,...copied]);
+    setSelectedRooms(prev=>{const next=[...prev];for(const r of chosen)if(r.roomId&&r.roomName&&!next.some(x=>String(x.room_id)===r.roomId))next.push({room_id:Number(r.roomId),room_name:r.roomName});return next;});
+    setImportedKeys(prev=>[...new Set([...prev,...chosen.map(r=>r.key)])]);
+  }
+
   function removePhoto(index: number) {
     setPhotos((prev) => prev.filter((_, i) => i !== index));
   }
@@ -900,9 +934,7 @@ export default function RegieberichtPage() {
       ? String(firstMeta.auftraggeber || "")
       : auftraggeber.trim();
 
-    const finalBauleiter = firstMeta && !activeBerichtId
-      ? String(firstMeta.bauleiter || "")
-      : bauleiter.trim();
+    const finalBauleiter = bauleiter.trim();
 
     if (!finalAuftraggeber.trim()) {
       alert(t.clientAlert);
@@ -919,6 +951,8 @@ export default function RegieberichtPage() {
       return;
     }
 
+    if (materialRows.some(m=>!String(m.bezeichnung||"").trim()||!Number.isFinite(Number(m.menge))||Number(m.menge)<=0||!String(m.einheit||"").trim())) { alert(t.materialAlert+" "+t.quantityAlert); return; }
+    if (workerRows.some(w=>!String(w.worker_name||"").trim()||calcHours(w.von,w.bis,w.pause)<=0)) { alert(t.chooseWorkerAlert); return; }
     const wasExisting = Boolean(activeBerichtId);
     const finalBerichtNr = berichtNr.trim() || (await generateNextBerichtNr());
 
@@ -971,10 +1005,14 @@ export default function RegieberichtPage() {
     if (!childrenOk) return;
 
 
+    let managerSyncFailed=false;
+    if (managerEdited || (!wasExisting && !siteManager)) {
+      try { const response=await fetch("/api/admin/regie-import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({siteId:baustelleId,manager:finalBauleiter})}); if(!response.ok)throw Error(); setSiteManager(finalBauleiter);setManagerEdited(false); } catch { managerSyncFailed=true; }
+    }
     await loadBerichte();
     await loadFirstMeta();
 
-    alert(wasExisting ? t.updated : t.saved);
+    alert((wasExisting ? t.updated : t.saved)+(managerSyncFailed?"\nBaustelle Info: Bauleiter – "+({ba:"nije spremljen",de:"nicht gespeichert",cz:"neuloženo",uz:"saqlanmadi",en:"not saved"}[lang]||"not saved"):""));
   }
 
   function exportPrint() {
@@ -1126,14 +1164,10 @@ export default function RegieberichtPage() {
                 <label style={styles.label}>{t.manager}</label>
                 <input
                   value={bauleiter}
-                  onChange={(e) => setBauleiter(e.target.value)}
-                  style={metaKommtVomErstenBericht ? styles.readonlyInput : styles.input}
+                  onChange={(e) => {setBauleiter(e.target.value);setManagerEdited(true);}}
+                  style={styles.input}
                   placeholder={t.managerName}
-                  disabled={metaKommtVomErstenBericht}
                 />
-                {metaKommtVomErstenBericht && (
-                  <div style={styles.smallHint}>{t.inherited}</div>
-                )}
               </div>
 
               <div>
@@ -1153,6 +1187,7 @@ export default function RegieberichtPage() {
             </div>
           </section>
 
+          <RegieImport key={String(activeBerichtId??"new")+"-"+berichtNr} siteId={baustelleId} lang={lang} used={importedKeys} onImport={importSiteRows}/>
           <section className="no-print" style={styles.inputPanel}>
             <h2 style={styles.panelTitle}>{t.componentsRooms}</h2>
 
@@ -1256,6 +1291,10 @@ export default function RegieberichtPage() {
                 {t.add}
               </button>
             </div>
+            {workerRows.length>0&&<div style={{display:"grid",gap:8,marginTop:12}}>{workerRows.map((w,i)=><div key={i} style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}>
+              {["worker_name","von","bis","pause","bemerkung"].map(field=><input key={field} aria-label={field} type={field==="von"||field==="bis"?"time":field==="pause"?"number":"text"} step={field==="pause"?"0.25":undefined} min={field==="pause"?"0":undefined} style={{...styles.input,flex:"1 1 110px",width:"auto"}} value={w[field]??""} onChange={e=>setWorkerRows(prev=>prev.map((x,j)=>{if(j!==i)return x;const next={...x,[field]:e.target.value};return {...next,stunden:calcHours(next.von,next.bis,next.pause)}}))}/>)}
+              <button onClick={()=>removeWorker(i)} style={styles.deleteButton}>{t.remove}</button>
+            </div>)}</div>}
           </section>
 
           <section className="no-print" style={styles.inputPanel}>
@@ -1301,6 +1340,12 @@ export default function RegieberichtPage() {
                 {t.add}
               </button>
             </div>
+            {materialRows.length>0&&<div style={{display:"grid",gap:8,marginTop:12}}>{materialRows.map((m,i)=><div key={i} style={{display:"flex",flexWrap:"wrap",gap:8,alignItems:"center"}}>
+              <input aria-label={t.freeDescription} style={{...styles.input,flex:"3 1 200px",width:"auto"}} value={m.bezeichnung||""} onChange={e=>setMaterialRows(prev=>prev.map((x,j)=>j===i?{...x,bezeichnung:e.target.value}:x))}/>
+              <input aria-label={t.quantity} type="number" step="any" min="0.001" style={{...styles.input,flex:"1 1 90px",width:"auto"}} value={m.menge??""} onChange={e=>setMaterialRows(prev=>prev.map((x,j)=>j===i?{...x,menge:e.target.value}:x))}/>
+              <input aria-label={t.unit} style={{...styles.input,flex:"1 1 90px",width:"auto"}} value={m.einheit||""} onChange={e=>setMaterialRows(prev=>prev.map((x,j)=>j===i?{...x,einheit:e.target.value}:x))}/>
+              <button onClick={()=>removeMaterial(i)} style={styles.deleteButton}>{t.remove}</button>
+            </div>)}</div>}
           </section>
 
           <section className="no-print" style={styles.inputPanel}>
@@ -1343,7 +1388,7 @@ export default function RegieberichtPage() {
                       />
                     )}
 
-                    {p.note && <div style={styles.photoCaption}>{p.note}</div>}
+                    <input aria-label={t.photoRemark} style={styles.input} placeholder={t.photoRemark} value={p.note||""} onChange={e=>setPhotos(prev=>prev.map((x,j)=>j===index?{...x,note:e.target.value}:x))}/>
 
                     <button
                       onClick={() => removePhoto(index)}
