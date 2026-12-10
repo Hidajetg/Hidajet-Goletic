@@ -92,7 +92,6 @@ const SATI_PO_DANU = 8.5;
 const SATI_GODISNJEG_PO_DANU = 8;
 
 const PDF_BUCKET = "pdf-assets";
-const PDF_LOGO_TOP = "gore.png";
 const PDF_SIDE_IMAGE = "strana.png";
 const PDF_MOUNTAIN_BG = "pozadina.png";
 
@@ -1130,7 +1129,7 @@ export default function PregledSatiPage() {
       return;
     }
 
-    const logoTopUrl = getStoragePublicUrl(PDF_LOGO_TOP);
+    const logoTopUrl = new URL("/brand/stone-boutique.svg",window.location.origin).href;
     const sideImageUrl = getStoragePublicUrl(PDF_SIDE_IMAGE);
     const mountainBgUrl = getStoragePublicUrl(PDF_MOUNTAIN_BG);
 
