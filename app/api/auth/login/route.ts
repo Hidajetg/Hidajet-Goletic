@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 
 import { supabaseAdmin } from "../../../lib/supabase-admin";
 import { getVerifiedAppUser } from "../../../lib/verified-dashboard-admin";
+import { DEVICE_COOKIE, DEVICE_MAX_AGE, registerWorkerDevice } from "../../../lib/worker-device";
 import {
   createSessionToken,
   verifySessionToken,
@@ -22,7 +23,7 @@ const LEGACY_USERS = [
   { id: "7", name: "Steffi", pin: "0001", role: "admin" as Role },
 ];
 
-function createLoginResponse(
+async function createLoginResponse(
   user: {
     id: string;
     name: string;
@@ -30,10 +31,14 @@ function createLoginResponse(
   },
   remember: boolean,
   verifiedPersonalPin = false,
+  userAgent = "",
 ) {
   const days = remember ? 30 : 7;
 
-  const token = createSessionToken(user, days);
+  const device = user.role==="worker"?await registerWorkerDevice(user.id,userAgent):null;
+  if(user.role==="worker"&&!device) return NextResponse.json({error:"Dieses Konto ist bereits mit einem anderen Gerät verbunden. Bitte den Administrator kontaktieren.",code:"DEVICE_ALREADY_REGISTERED"},{status:403,headers:{"Cache-Control":"private, no-store"}});
+  const sessionUser={...user,...(device?{deviceBinding:device.bindingId}:{})};
+  const token = createSessionToken(sessionUser, days);
 
   const response = NextResponse.json({
     success: true,
@@ -62,12 +67,13 @@ function createLoginResponse(
   }
 
   response.cookies.set(cookieOptions);
+  if(device)response.cookies.set({name:DEVICE_COOKIE,value:device.secret,httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/",maxAge:DEVICE_MAX_AGE});
   // Single sign-on: only the real bcrypt login grants a scoped chat token.
   // Clear any previous chat credential on a legacy shortcut login.
   response.cookies.set({
     ...cookieOptions,
     name: "solstone_chat_auth",
-    value: verifiedPersonalPin ? createSessionToken({...user, purpose:"chat"}, days) : "",
+    value: verifiedPersonalPin ? createSessionToken({...sessionUser, purpose:"chat"}, days) : "",
     ...(verifiedPersonalPin ? {} : {maxAge:0}),
   });
 
@@ -149,7 +155,7 @@ export async function POST(request: Request) {
         .select("pin_hash").eq("worker_id",String(worker.id)).maybeSingle();
       if (credentialError) throw credentialError;
       const verified = !!credential?.pin_hash && await bcrypt.compare(pin,String(credential.pin_hash));
-      return createLoginResponse({id:String(worker.id),name:String(worker.name),role},remember,verified);
+      return await createLoginResponse({id:String(worker.id),name:String(worker.name),role},remember,verified,request.headers.get("user-agent")||"");
     }
 
     // --------------------------------------------------------
@@ -247,7 +253,7 @@ export async function POST(request: Request) {
         ? "admin"
         : "worker";
 
-    return createLoginResponse(
+    return await createLoginResponse(
       {
         id: String(worker.id),
         name: String(worker.name),
@@ -255,6 +261,7 @@ export async function POST(request: Request) {
       },
       remember,
       true,
+      request.headers.get("user-agent")||"",
     );
   } catch (error) {
     console.error("LOGIN ERROR:", error);
