@@ -568,16 +568,13 @@ export default function ProduktivnostPage() {
 
       {!aktivnaPozicija && <div style={{display:"flex",gap:8,marginBottom:12}}>{(["hours","quantity"] as const).map((m,i)=><button type="button" key={m} onClick={()=>{setMode(m);setSlobodnaJedinica(m==="hours"?"h":"m²");}} style={{flex:1,padding:12,border:"1px solid #888",borderRadius:8,fontWeight:mode===m?700:400,background:mode===m?"#dbeafe":"transparent",color:mode===m?"#172554":"inherit"}}>{(modeText[lang]||modeText.de)[i]}</button>)}</div>}
       {(!aktivnaPozicija ||
-        (mode === "quantity" &&
-          aktivnaPozicija &&
-          !isFreePosition(aktivnaPozicija))) && (
+        (aktivnaPozicija && !isFreePosition(aktivnaPozicija))) && (
         <section style={styles.box}>
           <h2 style={styles.subtitle}>{t.selectPosition}</h2>
 
           <div style={styles.grid}>
             {sortedPositions.map((p) => {
               const inlineActive =
-                mode === "quantity" &&
                 !isFreePosition(p) &&
                 aktivnaPozicija?.key === p.key;
               const canAdd =
@@ -689,7 +686,7 @@ export default function ProduktivnostPage() {
       )}
 
       {aktivnaPozicija &&
-        (mode === "hours" || isFreePosition(aktivnaPozicija)) && (
+        isFreePosition(aktivnaPozicija) && (
         <section style={styles.box}>
           <button
             onClick={() => {
