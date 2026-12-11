@@ -227,11 +227,11 @@ const pozicije = [
     key: "SOCKEL",
     jedinica: "lfm",
     label: {
-      de: "Sockel",
-      ba: "Sockel / lajsna",
+      de: "Sockelleiste",
+      ba: "Cokla",
       uz: "Plintus",
       en: "Skirting",
-      cz: "Sokl / lišta",
+      cz: "Sokl",
     },
   },
 
@@ -240,7 +240,7 @@ const pozicije = [
     jedinica: "lfm",
     label: {
       de: "Stufensockel",
-      ba: "Sockel stepenice",
+      ba: "Cokla stepenica",
       uz: "Zina plintusi",
       en: "Stair skirting",
       cz: "Schodový sokl",
@@ -252,10 +252,10 @@ const pozicije = [
     jedinica: "lfm",
     label: {
       de: "Schiene",
-      ba: "Schiene / lajsna",
+      ba: "Šina",
       uz: "Profil",
       en: "Profile",
-      cz: "Profil / lišta",
+      cz: "Profil",
     },
   },
 
@@ -276,7 +276,7 @@ const pozicije = [
     jedinica: "lfm",
     label: {
       de: "Acryl bis 5 mm",
-      ba: "Acryl do 5 mm",
+      ba: "Akril do 5 mm",
       uz: "Akril 5 mm gacha",
       en: "Acrylic up to 5 mm",
       cz: "Akryl do 5 mm",
@@ -454,7 +454,7 @@ export default function ProduktivnostGrupnoPage() {
       return;
     }
 
-    let nazivZaSpremanje = labelPozicije(aktivnaPozicija);
+    let nazivZaSpremanje = aktivnaPozicija.label.de;
 
     let jedinicaZaSpremanje = aktivnaPozicija.jedinica;
 
