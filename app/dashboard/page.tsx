@@ -561,8 +561,8 @@ export default function DashboardPage() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/stone-boutique.svg" alt="Stone Boutique – Nocker &amp; Bernardi GmbH" width={400} height={93}/>
         {isAdmin && (
-          <>
-            <h2 style={{ ...subtitleStyle, margin: 0, fontSize: "clamp(16px,1.4vw,21px)", fontWeight: 600 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "nowrap", minWidth: 0, maxWidth: "100%" }}>
+            <h2 style={{ ...subtitleStyle, margin: 0, fontSize: "clamp(16px,1.4vw,21px)", fontWeight: 600, overflowWrap: "anywhere" }}>
               {t.welcome} {workerName}
             </h2>
             <select
@@ -570,7 +570,8 @@ export default function DashboardPage() {
               value={lang}
               onChange={(e) => changeLanguage(e.target.value as AppLanguage)}
               style={{
-                minWidth: 132,
+                width: 116,
+                flexShrink: 0,
                 height: 34,
                 padding: "0 10px",
                 background: "#111111",
@@ -589,7 +590,7 @@ export default function DashboardPage() {
               <option value="cz">Čeština</option>
               <option value="en">English</option>
             </select>
-          </>
+          </div>
         )}
       </div>
 
