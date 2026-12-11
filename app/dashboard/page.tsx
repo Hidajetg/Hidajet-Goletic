@@ -565,18 +565,30 @@ export default function DashboardPage() {
             <h2 style={{ ...subtitleStyle, margin: 0, fontSize: "clamp(16px,1.4vw,21px)", fontWeight: 600 }}>
               {t.welcome} {workerName}
             </h2>
-            <div style={{ ...languageBoxStyle, marginBottom: 0, alignItems: "center" }}>
-              {(["de", "ba", "uz", "cz", "en"] as AppLanguage[]).map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => changeLanguage(code)}
-                  style={lang === code ? activeLangButtonStyle : langButtonStyle}
-                >
-                  {code.toUpperCase()}
-                </button>
-              ))}
-            </div>
+            <select
+              aria-label="Language"
+              value={lang}
+              onChange={(e) => changeLanguage(e.target.value as AppLanguage)}
+              style={{
+                minWidth: 132,
+                height: 34,
+                padding: "0 10px",
+                background: "#111111",
+                color: "#ffffff",
+                border: "1px solid #f97316",
+                borderRadius: 9,
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: "pointer",
+                colorScheme: "dark",
+              }}
+            >
+              <option value="de">Deutsch</option>
+              <option value="ba">Bosanski</option>
+              <option value="uz">Oʻzbekcha</option>
+              <option value="cz">Čeština</option>
+              <option value="en">English</option>
+            </select>
           </>
         )}
       </div>
@@ -780,30 +792,6 @@ const subtitleStyle: CSSProperties = {
   marginTop: 0,
   marginBottom: "14px",
   color: "#cccccc",
-};
-
-const languageBoxStyle: CSSProperties = {
-  display: "flex",
-  gap: "8px",
-  marginBottom: "20px",
-  flexWrap: "wrap",
-};
-
-const langButtonStyle: CSSProperties = {
-  background: "#111111",
-  color: "#ffffff",
-  border: "1px solid #333333",
-  borderRadius: "9px",
-  padding: "6px 12px",
-  fontSize: "13px",
-  fontWeight: "bold",
-  cursor: "pointer",
-};
-
-const activeLangButtonStyle: CSSProperties = {
-  ...langButtonStyle,
-  background: "#f97316",
-  border: "1px solid #f97316",
 };
 
 const gridStyle: CSSProperties = {
