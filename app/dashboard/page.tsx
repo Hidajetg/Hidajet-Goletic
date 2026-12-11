@@ -557,28 +557,36 @@ export default function DashboardPage() {
 
   return (
     <main className={isAdmin ? "solstone-original-dashboard solstone-brand-dashboard" : "solstone-worker-dashboard solstone-brand-dashboard"} style={isAdmin ? mainStyle : {...mainStyle,padding:12}}>
-      <div className="solstone-brand-banner">
+      <div className="solstone-brand-banner" style={isAdmin ? { flexWrap: "wrap", gap: "12px 24px", marginBottom: 14, paddingRight: 48 } : undefined}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/brand/stone-boutique.svg" alt="Stone Boutique – Nocker &amp; Bernardi GmbH" width={400} height={93}/>
+        {isAdmin && (
+          <>
+            <h2 style={{ ...subtitleStyle, margin: 0, fontSize: "clamp(16px,1.4vw,21px)", fontWeight: 600 }}>
+              {t.welcome} {workerName}
+            </h2>
+            <div style={{ ...languageBoxStyle, marginBottom: 0, alignItems: "center" }}>
+              {(["de", "ba", "uz", "cz", "en"] as AppLanguage[]).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => changeLanguage(code)}
+                  style={lang === code ? activeLangButtonStyle : langButtonStyle}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
-      <h2 style={isAdmin ? subtitleStyle : { ...subtitleStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 16, marginBottom: 8 }}>
-        <span>{t.welcome} {workerName}</span>
-        {!isAdmin && <select aria-label="Language" value={lang} onChange={e => changeLanguage(e.target.value as AppLanguage)} style={{width:80,height:34,background:"#111",color:"#fff",border:"1px solid #555",borderRadius:8}}>{(["de","ba","uz","cz","en"] as AppLanguage[]).map(code => <option key={code} value={code}>{code.toUpperCase()}</option>)}</select>}
-      </h2>
-
-      {isAdmin && <div style={languageBoxStyle}>
-        {(["de", "ba", "uz", "cz", "en"] as AppLanguage[]).map((code) => (
-          <button
-            key={code}
-            type="button"
-            onClick={() => changeLanguage(code)}
-            style={lang === code ? activeLangButtonStyle : langButtonStyle}
-          >
-            {code.toUpperCase()}
-          </button>
-        ))}
-      </div>}
+      {!isAdmin && (
+        <h2 style={{ ...subtitleStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 16, marginBottom: 8 }}>
+          <span>{t.welcome} {workerName}</span>
+          <select aria-label="Language" value={lang} onChange={e => changeLanguage(e.target.value as AppLanguage)} style={{width:80,height:34,background:"#111",color:"#fff",border:"1px solid #555",borderRadius:8}}>{(["de","ba","uz","cz","en"] as AppLanguage[]).map(code => <option key={code} value={code}>{code.toUpperCase()}</option>)}</select>
+        </h2>
+      )}
 
       <div className={isAdmin ? "solstone-original-menu solstone-brand-menu" : "solstone-worker-menu solstone-brand-menu"} style={isAdmin ? gridStyle : {...gridStyle, gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:6}}>
         <Link href="/baustellen" style={isAdmin ? buttonStyle : {...buttonStyle,gridColumn:"1 / -1",padding:18,fontSize:19,order:0}}>
