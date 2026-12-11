@@ -458,7 +458,9 @@ export default function ProduktivnostPage() {
       return;
     }
 
-    if (!kolicina || Number(kolicina) <= 0) {
+    const brojKolicina = Number(String(kolicina).replace(",", "."));
+
+    if (!kolicina || Number.isNaN(brojKolicina) || brojKolicina <= 0) {
       alert(t.enterQuantity);
       return;
     }
@@ -491,7 +493,7 @@ export default function ProduktivnostPage() {
         datum: productivityDate,
         radnik,
         pozicija: nazivZaSpremanje,
-        kolicina: Number(kolicina),
+        kolicina: brojKolicina,
         jedinica: jedinicaZaSpremanje,
         napomena,
       },
@@ -565,30 +567,129 @@ export default function ProduktivnostPage() {
       <OfferPlanView siteId={baustelleId} roomId={roomId} kind="work" lang={lang} refreshKey={unosi}/>
 
       {!aktivnaPozicija && <div style={{display:"flex",gap:8,marginBottom:12}}>{(["hours","quantity"] as const).map((m,i)=><button type="button" key={m} onClick={()=>{setMode(m);setSlobodnaJedinica(m==="hours"?"h":"m²");}} style={{flex:1,padding:12,border:"1px solid #888",borderRadius:8,fontWeight:mode===m?700:400,background:mode===m?"#dbeafe":"transparent",color:mode===m?"#172554":"inherit"}}>{(modeText[lang]||modeText.de)[i]}</button>)}</div>}
-      {!aktivnaPozicija && (
+      {(!aktivnaPozicija ||
+        (mode === "quantity" &&
+          aktivnaPozicija &&
+          !isFreePosition(aktivnaPozicija))) && (
         <section style={styles.box}>
           <h2 style={styles.subtitle}>{t.selectPosition}</h2>
 
           <div style={styles.grid}>
-            {sortedPositions.map((p) => (
-              <button
-                key={p.key}
-                onClick={() => setAktivnaPozicija(p)}
-                style={
-                  isFreePosition(p) ? styles.freeButton : styles.positionButton
-                }
-              >
-                <strong>{labelPozicije(p)}</strong>
-                <span style={styles.unitText}>
-                  {p.jedinica || t.manualInput}
-                </span>
-              </button>
-            ))}
+            {sortedPositions.map((p) => {
+              const inlineActive =
+                mode === "quantity" &&
+                !isFreePosition(p) &&
+                aktivnaPozicija?.key === p.key;
+              const canAdd =
+                inlineActive &&
+                Number(String(kolicina).replace(",", ".")) > 0;
+
+              return (
+                <div
+                  key={p.key}
+                  onClick={() => {
+                    setAktivnaPozicija(p);
+                    setKolicina("");
+                    setFormat("");
+                  }}
+                  style={{
+                    ...(isFreePosition(p)
+                      ? styles.freeButton
+                      : styles.positionButton),
+                    cursor: "pointer",
+                    ...(inlineActive
+                      ? {
+                          border: "2px solid #3b82f6",
+                          boxShadow: "0 0 0 2px rgba(59,130,246,.18)",
+                        }
+                      : {}),
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      width: "100%",
+                    }}
+                  >
+                    <strong style={{ flex: 1 }}>{labelPozicije(p)}</strong>
+
+                    <span style={styles.unitText}>
+                      {p.jedinica || t.manualInput}
+                    </span>
+
+                    {inlineActive && (
+                      <>
+                        <input
+                          autoFocus
+                          inputMode="decimal"
+                          value={kolicina}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setKolicina(e.target.value)}
+                          placeholder="0"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          style={{
+                            width: 82,
+                            padding: "10px 8px",
+                            borderRadius: 9,
+                            border: "1px solid #4b5563",
+                            background: "#111827",
+                            color: "white",
+                            fontSize: 17,
+                            textAlign: "right",
+                          }}
+                        />
+
+                        {canAdd && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void dodajProduktivnost();
+                            }}
+                            style={{
+                              border: "none",
+                              borderRadius: 9,
+                              background: "#16a34a",
+                              color: "white",
+                              padding: "10px 12px",
+                              fontWeight: 800,
+                              cursor: "pointer",
+                            }}
+                          >
+                            + {t.add}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  {inlineActive &&
+                    (p.key === "BODEN" || p.key === "WAND") && (
+                      <input
+                        value={format}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setFormat(e.target.value)}
+                        placeholder={t.format}
+                        style={{
+                          ...styles.input,
+                          marginTop: 10,
+                          marginBottom: 0,
+                        }}
+                      />
+                    )}
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
 
-      {aktivnaPozicija && (
+      {aktivnaPozicija &&
+        (mode === "hours" || isFreePosition(aktivnaPozicija)) && (
         <section style={styles.box}>
           <button
             onClick={() => {
