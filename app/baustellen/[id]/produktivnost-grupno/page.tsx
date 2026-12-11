@@ -199,6 +199,22 @@ const translations: any = {
 };
 
 const pozicije = [
+{"key":"FUGEN","jedinica":"m²","label":{"de":"Verfugen","ba":"Fugiranje","uz":"Choklarni to‘ldirish","en":"Grouting","cz":"Spárování"}},
+{"key":"ABDICHTUNG","jedinica":"m²","label":{"de":"Abdichtung","ba":"Hidroizolacija","uz":"Gidroizolyatsiya","en":"Waterproofing","cz":"Hydroizolace"}},
+{"key":"GEHRUNG","jedinica":"lfm","label":{"de":"Gehrung","ba":"Obrada pod 45°","uz":"45° burchak kesish","en":"Mitre cutting","cz":"Řezání pod 45°"}},
+{"key":"BODENAUSGLEICH","jedinica":"m²","label":{"de":"Bodenausgleich","ba":"Niveliranje poda","uz":"Polni tekislash","en":"Floor levelling","cz":"Vyrovnání podlahy"}},
+{"key":"WANDAUSGLEICH","jedinica":"m²","label":{"de":"Wandausgleich","ba":"Izravnavanje zida","uz":"Devorni tekislash","en":"Wall levelling","cz":"Vyrovnání stěny"}},
+{"key":"GRUNDIERUNG","jedinica":"m²","label":{"de":"Grundierung","ba":"Grundiranje","uz":"Gruntlash","en":"Priming","cz":"Penetrace"}},
+{"key":"GEWEBE","jedinica":"m²","label":{"de":"Gewebe einbetten","ba":"Postavljanje mrežice","uz":"To‘r o‘rnatish","en":"Mesh installation","cz":"Vložení síťoviny"}},
+{"key":"PUTZ","jedinica":"m²","label":{"de":"Verputzen","ba":"Malterisanje","uz":"Suvoq","en":"Plastering","cz":"Omítání"}},
+{"key":"ESTRICH","jedinica":"m²","label":{"de":"Estricharbeiten","ba":"Izrada estriha","uz":"Pol qorishmasi","en":"Screeding","cz":"Potěr"}},
+{"key":"BOHREN","jedinica":"Stk.","label":{"de":"Löcher bohren","ba":"Bušenje otvora","uz":"Teshik burg‘ilash","en":"Drilling holes","cz":"Vrtání otvorů"}},
+{"key":"ABDECKEN","jedinica":"m²","label":{"de":"Abdeckarbeiten","ba":"Zaštita površina","uz":"Yuzalarni himoyalash","en":"Surface protection","cz":"Zakrytí ploch"}},
+{"key":"DEMONTAGE","jedinica":"","label":{"de":"Demontagearbeiten","ba":"Demontaža","uz":"Demontaj","en":"Dismantling","cz":"Demontáž"}},
+{"key":"REPARATUR","jedinica":"","label":{"de":"Ausbesserungsarbeiten","ba":"Popravke","uz":"Ta’mirlash","en":"Repairs","cz":"Opravy"}},
+{"key":"TRANSPORT","jedinica":"","label":{"de":"Materialtransport","ba":"Transport materijala","uz":"Material tashish","en":"Material transport","cz":"Přeprava materiálu"}},
+{"key":"HILFE","jedinica":"","label":{"de":"Hilfsarbeiten","ba":"Pomoćni radovi","uz":"Yordamchi ishlar","en":"Assisting work","cz":"Pomocné práce"}},
+{"key":"REINIGUNG","jedinica":"","label":{"de":"Reinigung","ba":"Čišćenje","uz":"Tozalash","en":"Cleaning","cz":"Úklid"}},
   {
     key: "BODEN",
     jedinica: "m²",
@@ -314,6 +330,20 @@ export default function ProduktivnostGrupnoPage() {
   const baustelleId = String(params.id);
 
   const [lang, setLang] = useState("ba");
+  const [mode, setMode] = useState<"hours" | "quantity">("hours");
+  const [history, setHistory] = useState<any[]>([]);
+  async function loadPositionHistory() {
+    const rows:any[] = [];
+    for(let offset=0; ;offset+=1000){
+      const {data,error}=await supabase.from("produktivnost").select("pozicija,jedinica,radnik").order("id").range(offset,offset+999);
+      if(error) break;
+      rows.push(...(data||[]));
+      if(!data || data.length<1000) break;
+    }
+    setHistory(rows);
+  }
+  useEffect(()=>{void loadPositionHistory();},[]);
+  const modeText:Record<string,string[]>={de:["Tagesleistung (h)","Aufmaß"],ba:["Dnevna produktivnost (h)","Završne količine"],uz:["Kunlik ish (soat)","Yakuniy miqdor"],en:["Daily work (h)","Final quantities"],cz:["Denní výkon (h)","Konečné množství"]};
 
   const [workerRole, setWorkerRole] = useState("");
   const [roleLoaded, setRoleLoaded] = useState(false);
@@ -366,6 +396,13 @@ export default function ProduktivnostGrupnoPage() {
   }, []);
 
 
+  const sortedPositions = [...pozicije].filter(p=>p.key==="FREE"||mode==="hours"||p.jedinica).map(p=>({...p,jedinica:p.key!=="FREE"&&mode==="hours"?"h":p.jedinica})).sort((a,b)=>{
+    if(a.key==="FREE") return -1;
+    if(b.key==="FREE") return 1;
+    const aliases:Record<string,string[]>={BODEN:["boden flesin","boden  verflisen","ich habe fliesen auf den boden geklebt","ich habe eine fliese auf den boden geklebt","fliesen auf dem boden verlegen"],WAND:["wand flesin","wand verflisen","die wand fliesen","ich habe eine fliese an die wand geklebt","ich habe fliesen an die wand geklebt","fliesen an die wand verlegen"],FUGEN:["fuge","ich habe eine fuge gemacht"],SILIKON:["silikon","ich habe silikon gemacht"],SOCKEL:["sockel / lajsna","sockel"],SCHIENE:["schiene / lajsna"],ABDICHTUNG:["isolierung","ich habe isoliert"],GEHRUNG:["gejrung","gerung"],REPARATUR:["reparieren"],TRANSPORT:["fliesentransport"]};
+    const score=(p:any,personal:boolean)=>history.filter(row=>(mode==="hours"?row.jedinica==="h":row.jedinica!=="h")&&(!personal||row.radnik===radnik)&&[p.key,...Object.values(p.label),...(aliases[p.key]||[])].some(v=>String(v).trim().toLowerCase()===String(row.pozicija).trim().toLowerCase().replace(/\.$/,""))).length;
+    return score(b,true)-score(a,true)||score(b,false)-score(a,false);
+  });
   function labelPozicije(p: any) {
     return p.label?.[lang] || p.label?.ba || p.key;
   }
@@ -416,7 +453,7 @@ export default function ProduktivnostGrupnoPage() {
 
     setSlobodniNaziv("");
 
-    setSlobodnaJedinica("h");
+    setSlobodnaJedinica(mode==="hours"?"h":"m²");
   }
 
   async function dodajProduktivnostUOdabrane() {
@@ -468,7 +505,7 @@ export default function ProduktivnostGrupnoPage() {
 
       nazivZaSpremanje = slobodniNaziv.trim();
 
-      jedinicaZaSpremanje = slobodnaJedinica;
+      jedinicaZaSpremanje = mode==="hours" ? "h" : slobodnaJedinica;
     }
 
     if (
@@ -517,6 +554,7 @@ export default function ProduktivnostGrupnoPage() {
       `${t.success}\n\n${t.selectedRooms}: ${selectedRoomIds.length}`
     );
 
+    void loadPositionHistory();
     resetForm();
 
     /*
@@ -671,12 +709,13 @@ export default function ProduktivnostGrupnoPage() {
 
       {/* POZICIJE */}
 
+      {!aktivnaPozicija && <div style={{display:"flex",gap:8,marginBottom:12}}>{(["hours","quantity"] as const).map((m,i)=><button type="button" key={m} onClick={()=>{setMode(m);setSlobodnaJedinica(m==="hours"?"h":"m²");}} style={{flex:1,padding:12,border:"1px solid #888",borderRadius:8,fontWeight:mode===m?700:400,background:mode===m?"#dbeafe":"transparent",color:mode===m?"#172554":"inherit"}}>{(modeText[lang]||modeText.de)[i]}</button>)}</div>}
       {!aktivnaPozicija && (
         <section style={styles.box}>
           <h2 style={styles.subtitle}>{t.selectPosition}</h2>
 
           <div style={styles.positionGrid}>
-            {pozicije.map((p) => (
+            {sortedPositions.map((p) => (
               <button
                 type="button"
                 key={p.key}
