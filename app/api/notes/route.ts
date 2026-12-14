@@ -3,6 +3,8 @@ import {getVerifiedAppUser} from "../../lib/verified-dashboard-admin";
 import {supabaseAdmin as db} from "../../lib/supabase-admin";
 import {allowedOfferSite} from "../../lib/offer-plan-access";
 import {notifyScheduledArbeitsinfo} from "../../lib/native-push-recipients";
+import {translateAdminNote} from "../../lib/note-translations";
+import {dispatchAdminNote} from "../../lib/note-broadcast";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -76,14 +78,29 @@ export async function GET(req:NextRequest){
  const user=await getVerifiedAppUser();if(!user)return reply({error:"Prijava je istekla."},401);
  const scope=req.nextUrl.searchParams.get("scope")||"private";
  try{
-  if(scope==="sites")return reply({sites:await sites(user)});
-  if(scope!=="private"&&scope!=="site")return reply({error:"Nepoznat prikaz."},400);
+  if(scope==="sites")return reply({sites:await sites(user),isAdmin:user.isAdmin});
+  if(scope!=="private"&&scope!=="site"&&scope!=="all")return reply({error:"Nepoznat prikaz."},400);
   const siteId=Number(req.nextUrl.searchParams.get("siteId"));
   if(scope==="site"&&(!validId(siteId)||!await permission(siteId,user)))return reply({error:"Gradilište nije dostupno."},403);
   let query=db.from("solstone_user_notes").select("*").eq("scope",scope).order("created_at",{ascending:false}).limit(150);
-  query=scope==="private"?query.eq("worker_id",Number(user.id)):query.eq("baustelle_id",siteId);
+  if(scope==="private")query=query.eq("worker_id",Number(user.id));
+  if(scope==="site")query=query.eq("baustelle_id",siteId);
   const {data,error}=await query;if(error)throw error;
-  const notes=(await Promise.all((data||[]).map(present))).map(n=>({...n,mine:String(n.worker_id)===user.id||user.isAdmin}));
+  let notes=(await Promise.all((data||[]).map(present))).map(n=>({...n,mine:String(n.worker_id)===user.id||user.isAdmin}));
+  if(scope==="all"){
+   const language=String(req.nextUrl.searchParams.get("lang")||"de");
+   const lang=["ba","de","en","cz","uz"].includes(language)?language:"de";
+   const ids=notes.map(n=>Number(n.id));
+   const receipts=ids.length?await db.from("solstone_note_reads").select("note_id,read_at")
+    .eq("worker_id",Number(user.id)).in("note_id",ids):{data:[],error:null};
+   if(receipts.error)throw receipts.error;
+   const byId=new Map((receipts.data||[]).map(r=>[Number(r.note_id),r.read_at]));
+   notes=notes.map(n=>{
+    const loc=n.translations?.[lang];
+    const {translations,...rest}=n;
+    return {...rest,title:loc?.title||n.title,body:loc?.body||n.body,read_at:byId.get(Number(n.id))||null};
+   });
+  }
   if(scope==="site"&&notes.length){
    const workerIds=[...new Set((data||[]).map(n=>Number(n.worker_id)))];
    const users=await db.from("workers").select("id,name").in("id",workerIds);
@@ -99,20 +116,36 @@ export async function POST(req:NextRequest){
  try{
   const body=await req.json();
   const scope=body.scope,siteId=body.siteId?Number(body.siteId):null;
-  if(scope!=="site"&&scope!=="private")return reply({error:"Odaberi vrstu napomene."},400);
+  if(scope!=="site"&&scope!=="private"&&scope!=="all")return reply({error:"Odaberi vrstu napomene."},400);
+  if(scope==="all"&&!user.isAdmin)return reply({error:"Samo administrator može poslati napomenu svima."},403);
+  if(scope==="all"&&siteId)return reply({error:"Napomena svima nije vezana za jedno gradilište."},400);
   if(siteId&&(!validId(siteId)||!await permission(siteId,user)))return reply({error:"Gradilište nije dostupno."},403);
   if(scope==="site"&&!siteId)return reply({error:"Za napomenu gradilišta odaberi Baustelle."},400);
   const title=text(body.title,180),description=text(body.body,10000);
   if(!title&&!description&&!body.hasMedia)return reply({error:"Unesi tekst ili dodaj glas odnosno sliku."},400);
+  // Broadcasts are translated before any message becomes visible or is dispatched.
+  // Never publish an incompletely translated message as if it were localized.
+  if(scope==="all"&&(!description||description.length>1800||title.length>120)){
+   return reply({error:"Za napomenu svima napiši tekst (najviše 1800 znakova) i naslov do 120 znakova."},400);
+  }
+  const translations=scope==="all"?await translateAdminNote(title,description):null;
   const remindAt=scope==="private"&&body.remind?viennaReminder(body.reminderDate,body.reminderTime):null;
   const {data,error}=await db.from("solstone_user_notes").insert({
    scope,worker_id:Number(user.id),baustelle_id:siteId,title,body:description,
-   remind_at:remindAt,
+   remind_at:remindAt,translations:translations||{},
+   broadcast_at:scope==="all"?new Date().toISOString():null,
   }).select("*").single();
   if(error)throw error;
   if(scope==="site"&&siteId)after(()=>notifyScheduledArbeitsinfo(String(siteId),user.id));
+  if(scope==="all"&&translations)after(async()=>{
+   try{await dispatchAdminNote(translations,user.id);}
+   catch(e){console.error("Admin notes push dispatch failed",e);}
+  });
   return reply({note:await present(data)},201);
- }catch(e){console.error("Notes create",e);return reply({error:e instanceof Error&&/Datum|Vrijeme|Odaberi drugo/.test(e.message)?e.message:"Napomena nije spremljena."},400);}
+ }catch(e){console.error("Notes create",e);
+  if(e instanceof Error&&/prijevod|AI|prevod|translation/i.test(e.message))return reply({error:e.message},503);
+  return reply({error:e instanceof Error&&/Datum|Vrijeme|Odaberi drugo/.test(e.message)?e.message:"Napomena nije spremljena."},400);
+ }
 }
 export async function PATCH(req:NextRequest){
  const user=await getVerifiedAppUser();if(!user)return reply({error:"Prijava je istekla."},401);
@@ -124,6 +157,16 @@ export async function PATCH(req:NextRequest){
   if(lookupError||!note)return reply({error:"Napomena nije pronađena."},404);
   if(note.scope==="private"&&!own(note,user))return reply({error:"Privatna napomena nije dostupna."},403);
   if(note.scope==="site"&&!await permission(Number(note.baustelle_id),user))return reply({error:"Napomena gradilišta nije dostupna."},403);
+  if(note.scope==="all"){
+   if(b.action==="ack"){
+    const {error}=await db.from("solstone_note_reads").upsert({
+     note_id:id,worker_id:Number(user.id),read_at:new Date().toISOString()
+    },{onConflict:"note_id,worker_id"});
+    if(error)throw error;
+    return reply({ok:true});
+   }
+   return reply({error:"Poslane napomene nije moguće uređivati. Objavi novu ili obriši staru."},403);
+  }
   const change:any={updated_at:new Date().toISOString()};
   if(b.action==="ack"){
    if(note.scope!=="private")return reply({error:"Neispravan zahtjev."},400);
@@ -156,6 +199,7 @@ export async function DELETE(req:NextRequest){
   const {data:note}=await db.from("solstone_user_notes").select("*").eq("id",id).maybeSingle();
   if(!note)return reply({error:"Napomena nije pronađena."},404);
   if(note.scope==="private"&&!own(note,user))return reply({error:"Ova napomena nije tvoja."},403);
+  if(note.scope==="all"&&!user.isAdmin)return reply({error:"Samo administrator može obrisati zajedničku napomenu."},403);
   if(note.scope==="site"&&(!await permission(Number(note.baustelle_id),user)||(!own(note,user)&&!user.isAdmin)))return reply({error:"Samo autor može obrisati napomenu."},403);
   const {error}=await db.from("solstone_user_notes").delete().eq("id",id);
   if(error)throw error;
