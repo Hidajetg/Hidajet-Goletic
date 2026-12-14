@@ -9,8 +9,25 @@ const labels:Record<string,string[]>={
  uz:["Taklifdagi material rejasi","Taklifdagi ish rejasi","Taklif / haqiqiy yozuvlar","Reja","Sarflangan","Qolgan","Mos kelmagan yozuvlar – tekshiring","Reja mavjud emas.","Tasdiqlangan reja yo‘q.","Moslik aniqlanmadi","Yangilash","Qulflangan"],
  en:["Planned materials from offer","Planned work from offer","Offer / actual entries","Planned","Used / recorded","Remaining","Unmatched actual entries – review","Plan unavailable.","No confirmed plan.","No reliable match","Refresh","Locked"]
 };
-export default function OfferPlanView({siteId,roomId,kind,lang="ba",refreshKey}:{siteId:string;roomId?:string;kind?:"material"|"work";lang?:string;refreshKey?:unknown}){
+export default function OfferPlanView({siteId,roomId,kind,lang="ba",refreshKey,canEnter=false,entryDate,onSaved}:{siteId:string;roomId?:string;kind?:"material"|"work";lang?:string;refreshKey?:unknown;canEnter?:boolean;entryDate?:string;onSaved?:()=>void}){
  const [data,setData]=useState<{rows:Row[];unmatched?:Actual[];locked:boolean}|null>(null),[error,setError]=useState(false),[refresh,setRefresh]=useState(0);
+ const [quantities,setQuantities]=useState<Record<number,string>>({});
+ const [busyIndex,setBusyIndex]=useState<number|null>(null);
+ const [entryFeedback,setEntryFeedback]=useState("");
+ const saveEntry=async(i:number,entryKind:string)=>{
+  if(!roomId||!canEnter||!data?.locked||!["material","work"].includes(entryKind))return;
+  const quantity=Number((quantities[i]||"").replace(",","."));
+  if(!Number.isFinite(quantity)||quantity<=0){setEntryFeedback("Unesi ispravnu količinu.");return;}
+  setBusyIndex(i);setEntryFeedback("");
+  try{
+   const response=await fetch("/api/offer-material-plan/entry",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({siteId,roomId,kind:entryKind,positionIndex:i,quantity,date:entryDate})});
+   const result=await response.json();if(!response.ok)throw Error(result.error||"Unos nije spremljen.");
+   setQuantities(v=>({...v,[i]:""}));
+   setEntryFeedback(({ba:"Unos je spremljen i uključen u kontrolu.",de:"Eintrag gespeichert und in der Kontrolle berücksichtigt.",cz:"Záznam byl uložen a zahrnut do kontroly.",uz:"Yozuv saqlandi va nazoratga qo‘shildi.",en:"Entry saved and included in the comparison."} as Record<string,string>)[lang]||"Entry saved.");
+   setRefresh(v=>v+1);onSaved?.();
+  }catch(e){setEntryFeedback(e instanceof Error?e.message:"Greška pri spremanju.");}
+  finally{setBusyIndex(null);}
+ };
  useEffect(()=>{let active=true;setData(null);setError(false);fetch("/api/offer-material-plan?siteId="+encodeURIComponent(siteId)+(roomId?"&roomId="+encodeURIComponent(roomId):""),{cache:"no-store",credentials:"same-origin"}).then(async r=>{if(!r.ok)throw Error();return r.json()}).then(x=>{if(active)setData(x)}).catch(()=>{if(active)setError(true)});return()=>{active=false}},[siteId,roomId,refresh,refreshKey]);
  const t=labels[lang]||labels.en;const rows=(data?.rows||[]).filter(r=>!kind||r.kind===kind);const unmatched=(data?.unmatched||[]).filter(r=>!kind||r.kind===kind);const comparison=!!data&&Array.isArray(data.unmatched);
  if(roomId&&!error&&(!data||(!rows.length&&!unmatched.length)))return null;
@@ -18,6 +35,8 @@ export default function OfferPlanView({siteId,roomId,kind,lang="ba",refreshKey}:
  return <section style={{background:"#142033",border:"1px solid #2563eb",padding:12,borderRadius:12,margin:"12px 0",color:"#f3f4f6"}}>
   <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><strong style={{color:"#60a5fa"}}>{kind==="material"?t[0]:kind==="work"?t[1]:t[2]} {data?.locked?" · "+t[11]:""}</strong><button type="button" onClick={()=>setRefresh(x=>x+1)} style={{color:"white",background:"#334155",padding:"6px 9px",borderRadius:6}}>{t[10]}</button></div>
   {error&&<p>{t[7]}</p>}{data&&!data.locked&&<p>{t[8]}</p>}
+  {entryFeedback&&<p role="status" style={{color:"#86efac"}}>{entryFeedback}</p>}
+  {comparison&&unmatched.length>0&&<p style={{color:"#fbbf24",fontSize:13}}>{unmatched.length} · {t[6]}</p>}
   {rows.map((r,i)=><div key={i} style={{borderTop:"1px solid #334155",padding:"8px 0",marginTop:5}}><small style={{color:"#93c5fd"}}>{r.roomName} {r.position}</small><div style={{display:"flex",justifyContent:"space-between",gap:10}}><span>{r.names?.[lang]||r.name}</span><strong style={{whiteSpace:"nowrap"}}>{n(r.quantity)} {r.unit}</strong></div>
    {comparison&&<>
     <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6,marginTop:8}}>
@@ -30,6 +49,13 @@ export default function OfferPlanView({siteId,roomId,kind,lang="ba",refreshKey}:
       {r.entries&&r.entries.length>0&&<details style={{marginTop:4}}><summary>{t[4]} ({r.entries.length})</summary>{r.entries.map(a=><div key={a.id}>{a.worker||"—"} · {a.date} · {n(a.quantity)} {a.unit}</div>)}</details>}
     </>}
    </>}
+   {canEnter&&roomId&&data?.locked&&r.kind===kind&&<form onSubmit={e=>{e.preventDefault();void saveEntry(i,r.kind)}} style={{display:"flex",gap:7,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
+    <label style={{flex:"1 1 155px",fontSize:13,color:"#cbd5e1"}}>
+      {({ba:"Nova potrošnja / izvedena količina",de:"Verbrauch / ausgeführte Menge",cz:"Spotřeba / provedené množství",uz:"Sarflangan / bajarilgan miqdor",en:"Used / completed quantity"} as Record<string,string>)[lang]||"Quantity"}
+      <input type="number" step="any" min="0.001" inputMode="decimal" value={quantities[i]||""} onChange={e=>setQuantities(v=>({...v,[i]:e.target.value}))} placeholder={"0 "+r.unit} style={{display:"block",width:"100%",boxSizing:"border-box",marginTop:4,padding:"9px 10px",background:"#0f172a",color:"#fff",border:"1px solid #475569",borderRadius:7}}/>
+    </label>
+    <button type="submit" disabled={busyIndex!==null||!(Number((quantities[i]||"").replace(",","."))>0)} style={{background:"#166534",color:"#fff",border:0,borderRadius:7,padding:"11px 14px",cursor:"pointer",marginTop:15,opacity:busyIndex!==null?.6:1}}>{busyIndex===i?"…":({ba:"Dodaj unos",de:"Eintrag speichern",cz:"Uložit záznam",uz:"Kiritishni saqlash",en:"Save entry"} as Record<string,string>)[lang]||"Save"}</button>
+   </form>}
   </div>)}
   {comparison&&unmatched.length>0&&<details style={{marginTop:12}}><summary style={{color:"#fbbf24"}}>{t[6]} ({unmatched.length})</summary>{unmatched.map(a=><div key={a.kind+"-"+a.id} style={{borderTop:"1px solid #334155",padding:"6px 0"}}>{a.name} · {n(a.quantity)} {a.unit} · {a.worker||"—"} · {a.date}</div>)}</details>}
  </section>;
