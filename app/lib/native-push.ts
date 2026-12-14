@@ -52,7 +52,7 @@ async function accessToken(c: Credentials) {
 }
 
 /** Receives only server-authorized recipients; no message contents or employee names leave the server. */
-export async function notifyNativeWorkers(ids: string[], kind: Kind, category: "chat"|"arbeitsinfo"|"notes" = "chat"): Promise<number> {
+export async function notifyNativeWorkers(ids: string[], kind: Kind, category: "chat"|"arbeitsinfo"|"notes" = "chat", display?:{title?:string;body?:string;route?:string}): Promise<number> {
   const config = credentials();
   if (!config || !ids.length) return 0;
   try {
@@ -74,8 +74,8 @@ export async function notifyNativeWorkers(ids: string[], kind: Kind, category: "
         const r=await fetch("https://fcm.googleapis.com/v1/projects/"+config.project_id+"/messages:send",{
           method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+bearer},
           body:JSON.stringify({message:{token:d.token,data:{kind,category,binding:d.binding,expires,
-             ...(kind==="reminder"?{route:"/private-notes"}:{})},
-            ...(kind==="reminder"?{notification:{title:"Solstone",body:"Podsjetnik / Erinnerung"}}:{}),
+             ...(kind==="reminder"?{route:display?.route||"/private-notes"}:{})},
+            ...(kind==="reminder"?{notification:{title:String(display?.title||"Solstone").slice(0,100),body:String(display?.body||"Podsjetnik / Erinnerung").slice(0,180)}}:{}),
             android:{priority:"HIGH",ttl:kind==="call"?"25s":kind==="reminder"?"3600s":"120s"}}}),
           signal:AbortSignal.timeout(5000),redirect:"error",
         });
