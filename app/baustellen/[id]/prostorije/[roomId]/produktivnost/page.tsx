@@ -339,6 +339,8 @@ export default function ProduktivnostPage() {
   const [slobodnaJedinica, setSlobodnaJedinica] = useState("h");
 
   const [unosi, setUnosi] = useState<any[]>([]);
+  // Ponuda se učitava samo kada radnik otvori kontrolu na dnu stranice.
+  const [offerPlanOpen, setOfferPlanOpen] = useState(false);
   const [ukupnoSati, setUkupnoSati] = useState(0);
 
   const t = translations[lang] || translations.ba;
@@ -564,7 +566,6 @@ export default function ProduktivnostPage() {
       </Link>
 
       <h1 style={styles.title}>{t.title}</h1>
-      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="work" lang={lang} refreshKey={unosi} canEnter entryDate={productivityDate} onSaved={()=>void loadProduktivnost()}/>
 
       {!aktivnaPozicija && <div style={{display:"flex",gap:8,marginBottom:12}}>{(["hours","quantity"] as const).map((m,i)=><button type="button" key={m} onClick={()=>{setMode(m);setSlobodnaJedinica(m==="hours"?"h":"m²");}} style={{flex:1,padding:12,border:"1px solid #888",borderRadius:8,fontWeight:mode===m?700:400,background:mode===m?"#dbeafe":"transparent",color:mode===m?"#172554":"inherit"}}>{(modeText[lang]||modeText.de)[i]}</button>)}</div>}
       {(!aktivnaPozicija ||
@@ -804,16 +805,61 @@ export default function ProduktivnostPage() {
           </div>
         ))}
       </section>
+
+      {/* Poput materijala: kontrola ponude na kraju, zatvorena dok je radnik ne zatraži. */}
+      <details style={styles.offerPlanDetails} onToggle={(e) => setOfferPlanOpen(e.currentTarget.open)}>
+        <summary style={styles.offerPlanSummary}>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <strong style={{ display: "block", fontSize: "15px" }}>
+              {({ba:"Kontrola radova iz ponude",de:"Arbeitskontrolle laut Angebot",en:"Work control from offer",uz:"Taklifdagi ishlar nazorati",cz:"Kontrola prací z nabídky"} as Record<string,string>)[lang] || "Kontrola radova iz ponude"}
+            </strong>
+            <small style={{ display: "block", marginTop: 4, color: "#b6c8df", fontSize: "12px", lineHeight: 1.4 }}>
+              {({ba:"Otvori planirane radove, izvedene količine i preostalo.",de:"Geplante Arbeiten, erfasste Mengen und Rest anzeigen.",en:"View planned, completed and remaining work.",uz:"Rejalashtirilgan, bajarilgan va qolgan ishlarni ko‘rish.",cz:"Zobrazit plánované, provedené a zbývající práce."} as Record<string,string>)[lang] || "Otvori kontrolu radova."}
+            </small>
+          </span>
+          <span aria-hidden="true" style={{ fontSize: "20px", color: "#93c5fd", padding: "0 5px" }}>▾</span>
+        </summary>
+        <div style={{ padding: "0 8px 8px" }}>
+          {offerPlanOpen && <OfferPlanView
+            siteId={baustelleId}
+            roomId={roomId}
+            kind="work"
+            lang={lang}
+            refreshKey={unosi}
+            canEnter
+            entryDate={productivityDate}
+            onSaved={() => void loadProduktivnost()}
+          />}
+        </div>
+      </details>
     </main>
   );
 }
 
 const styles: any = {
+  offerPlanDetails: {
+    background: "#0f172a",
+    border: "1px solid #2563eb",
+    borderRadius: "13px",
+    marginTop: "16px",
+    overflow: "hidden",
+  },
+  offerPlanSummary: {
+    cursor: "pointer",
+    display: "flex",
+    gap: "12px",
+    alignItems: "center",
+    minHeight: "56px",
+    padding: "13px 15px",
+    color: "#f8fafc",
+    WebkitTapHighlightColor: "transparent",
+  },
   page: {
     background: "#000",
     minHeight: "100vh",
     color: "white",
-    padding: "30px",
+    padding: "clamp(10px, 3vw, 22px)",
+    paddingBottom: "max(54px, env(safe-area-inset-bottom))",
   },
   backLink: {
     color: "#3b82f6",
