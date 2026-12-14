@@ -564,7 +564,7 @@ export default function ProduktivnostPage() {
       </Link>
 
       <h1 style={styles.title}>{t.title}</h1>
-      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="work" lang={lang} refreshKey={unosi}/>
+      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="work" lang={lang} refreshKey={unosi} canEnter entryDate={productivityDate} onSaved={()=>void loadProduktivnost()}/>
 
       {!aktivnaPozicija && <div style={{display:"flex",gap:8,marginBottom:12}}>{(["hours","quantity"] as const).map((m,i)=><button type="button" key={m} onClick={()=>{setMode(m);setSlobodnaJedinica(m==="hours"?"h":"m²");}} style={{flex:1,padding:12,border:"1px solid #888",borderRadius:8,fontWeight:mode===m?700:400,background:mode===m?"#dbeafe":"transparent",color:mode===m?"#172554":"inherit"}}>{(modeText[lang]||modeText.de)[i]}</button>)}</div>}
       {(!aktivnaPozicija ||
