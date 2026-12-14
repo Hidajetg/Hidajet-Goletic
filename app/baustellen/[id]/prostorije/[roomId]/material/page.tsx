@@ -167,6 +167,8 @@ export default function RoomMaterialPage() {
   const [grupe, setGrupe] = useState<any[]>([]);
   const [materijali, setMaterijali] = useState<any[]>([]);
   const [roomMaterial, setRoomMaterial] = useState<any[]>([]);
+  // Kontrola ponude se učitava tek kada je radnik otvori.
+  const [offerPlanOpen, setOfferPlanOpen] = useState(false);
 
   const [aktivnaGrupa, setAktivnaGrupa] = useState<any | null>(null);
   const [showKeramika, setShowKeramika] = useState(false);
@@ -829,7 +831,7 @@ export default function RoomMaterialPage() {
       </section>
 
       {/* Kontrolni plan je sekundarni dio ekrana, dostupan jednim dodirom. */}
-      <details style={styles.offerPlanDetails}>
+      <details style={styles.offerPlanDetails} onToggle={(e) => setOfferPlanOpen(e.currentTarget.open)}>
         <summary style={styles.offerPlanSummary}>
           <span style={{ flex: 1, minWidth: 0 }}>
             <strong style={{ display: "block", fontSize: "15px" }}>
@@ -842,7 +844,7 @@ export default function RoomMaterialPage() {
           <span aria-hidden="true" style={{ fontSize: "20px", color: "#93c5fd", padding: "0 5px" }}>▾</span>
         </summary>
         <div style={{ padding: "0 8px 8px" }}>
-          <OfferPlanView
+          {offerPlanOpen && <OfferPlanView
             siteId={baustelleId}
             roomId={roomId}
             kind="material"
@@ -850,7 +852,7 @@ export default function RoomMaterialPage() {
             refreshKey={roomMaterial}
             canEnter
             onSaved={() => void loadData()}
-          />
+          />}
         </div>
       </details>
 
