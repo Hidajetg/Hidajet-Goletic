@@ -33,8 +33,8 @@ const translations: any = {
 
     bauDocumentation: "Bau-Dokumentation",
     openBauDocumentation: "Tagesberichte, Fotos und Pläne",
-    aiOffer: "KI – Angebot umwandeln",
-    aiOfferDescription: "Angebot per AI auswerten",
+    aiOffer: "KI – Angebot & Kontrolle",
+    aiOfferDescription: "Angebot laden · Material und Arbeit prüfen",
 
     siteInfo: "Informationen zur Baustelle",
     addInfo: "Information hinzufügen",
@@ -114,8 +114,8 @@ const translations: any = {
 
     bauDocumentation: "Bau-Dokumentation",
     openBauDocumentation: "Dnevni izvještaji, slike i planovi",
-    aiOffer: "AI – Pretvori ponudu",
-    aiOfferDescription: "Ponuda u plan radova",
+    aiOffer: "AI – Ponuda i kontrola",
+    aiOfferDescription: "Učitaj ponudu · plan i potrošnja",
 
     siteInfo: "Informacije o Baustelle",
     addInfo: "Dodaj informaciju",
@@ -196,8 +196,8 @@ const translations: any = {
 
     bauDocumentation: "Construction documentation",
     openBauDocumentation: "Daily reports, photos and plans",
-    aiOffer: "AI – Convert offer",
-    aiOfferDescription: "Offer to work plan",
+    aiOffer: "AI – Offer control",
+    aiOfferDescription: "Upload offer · plan and consumption",
 
     siteInfo: "Site information",
     addInfo: "Add information",
@@ -278,8 +278,8 @@ const translations: any = {
 
     bauDocumentation: "Qurilish hujjatlari",
     openBauDocumentation: "Kunlik hisobotlar, rasmlar va rejalar",
-    aiOffer: "AI – Taklifni aylantirish",
-    aiOfferDescription: "Taklifdan ish rejasi",
+    aiOffer: "AI – Taklif nazorati",
+    aiOfferDescription: "Taklifni yuklash · material nazorati",
 
     siteInfo: "Obyekt ma’lumoti",
     addInfo: "Ma’lumot qo‘shish",
@@ -360,8 +360,8 @@ const translations: any = {
 
     bauDocumentation: "Stavební dokumentace",
     openBauDocumentation: "Denní zprávy, fotografie a plány",
-    aiOffer: "AI – Převést nabídku",
-    aiOfferDescription: "Z nabídky vytvořit plán",
+    aiOffer: "AI – Nabídka a kontrola",
+    aiOfferDescription: "Nahrát nabídku · plán a spotřeba",
 
     siteInfo: "Informace o stavbě",
     addInfo: "Přidat informaci",
@@ -1542,7 +1542,7 @@ const bauDocumentationButtonStyle: any = {
 };
 
 const aiOfferButtonStyle: any = {
-  "background": "#9a3412",
+  "background": "#1e3a8a",
   "color": "white",
   "borderRadius": "12px",
   "padding": "16px 12px",
