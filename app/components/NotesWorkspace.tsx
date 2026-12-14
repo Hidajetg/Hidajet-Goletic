@@ -29,9 +29,38 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
  const [title,setTitle]=useState(""),[body,setBody]=useState(""),[remind,setRemind]=useState(false),[reminderDate,setReminderDate]=useState(viennaToday()),[reminderTime,setReminderTime]=useState("07:00");
  const [photos,setPhotos]=useState<File[]>([]),[audio,setAudio]=useState<File|null>(null),[recording,setRecording]=useState(false);
  const [editId,setEditId]=useState<number|null>(null),[showForm,setShowForm]=useState(!compact);
+ const [pushEnabled,setPushEnabled]=useState(false),[pushBusy,setPushBusy]=useState(false),[pushError,setPushError]=useState("");
  const recorder=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]);
  const t=dictionary[lang]||dictionary.ba;
+ const pushT=({ba:{enable:"Uključi obavijesti na telefonu",active:"Obavijesti su uključene",failed:"Obavijesti nije moguće uključiti. Na iPhoneu prvo dodaj Solstone na početni ekran.",permission:"Dopusti obavijesti kada telefon zatraži."},de:{enable:"Handy-Benachrichtigungen aktivieren",active:"Benachrichtigungen aktiviert",failed:"Benachrichtigungen nicht verfügbar. Auf dem iPhone Solstone zuerst zum Home-Bildschirm hinzufügen.",permission:"Benachrichtigungen am Gerät erlauben."},en:{enable:"Enable phone notifications",active:"Notifications enabled",failed:"Notifications unavailable. On iPhone, add Solstone to the Home Screen first.",permission:"Allow notifications when your phone asks."},cz:{enable:"Zapnout oznámení v telefonu",active:"Oznámení zapnuta",failed:"Oznámení nejsou dostupná. Na iPhonu nejprve přidejte Solstone na plochu.",permission:"Povolte oznámení v telefonu."},uz:{enable:"Telefon bildirishnomalarini yoqish",active:"Bildirishnomalar yoqilgan",failed:"Bildirishnoma mavjud emas. iPhone’da Solstone’ni bosh ekranga qo‘shing.",permission:"Telefon so‘raganda ruxsat bering."}} as Record<string,Record<string,string>>)[lang]||({enable:"Uključi obavijesti",active:"Uključeno",failed:"Obavijesti nisu dostupne",permission:"Dopusti obavijesti"});
  useEffect(()=>{const l=localStorage.getItem("lang")||"ba";setLang(dictionary[l]?l:"ba");},[]);
+ useEffect(()=>{if(fixedSiteId)return;let active=true;
+  fetch("/api/notes/web-push",{credentials:"same-origin",cache:"no-store"})
+   .then(r=>r.json()).then(data=>{if(active)setPushEnabled(!!data.enabled)}).catch(()=>{});
+  return()=>{active=false};
+ },[fixedSiteId]);
+ async function activatePush(){
+  if(pushBusy)return;
+  setPushBusy(true);setPushError("");
+  try{
+   if(typeof Notification==="undefined"||!("serviceWorker" in navigator)||!("PushManager" in window))throw Error(pushT.failed);
+   const grant=await Notification.requestPermission();
+   if(grant!=="granted")throw Error(pushT.failed);
+   const settings=await fetch("/api/notes/web-push",{credentials:"same-origin",cache:"no-store"});
+   const config=await settings.json();
+   if(!settings.ok||!config.supported||!config.publicKey)throw Error(pushT.failed);
+   const worker=await navigator.serviceWorker.register("/solstone-notes-sw.js",{scope:"/"});
+   const key=String(config.publicKey).replace(/-/g,"+").replace(/_/g,"/");
+   const raw=atob(key+"=".repeat((4-key.length%4)%4));
+   const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+   let subscription=await worker.pushManager.getSubscription();
+   if(!subscription)subscription=await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
+   const registered=await fetch("/api/notes/web-push",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({endpoint:subscription.endpoint})});
+   const res=await registered.json();if(!registered.ok)throw Error(res.error||pushT.failed);
+   setPushEnabled(true);
+  }catch(e){setPushError(e instanceof Error?e.message:pushT.failed);}
+  finally{setPushBusy(false);}
+ }
  useEffect(()=>{let active=true;fetch("/api/notes?scope=sites",{cache:"no-store",credentials:"same-origin"}).then(r=>r.json()).then(x=>{if(active)setSites(x.sites||[])}).catch(()=>{});return()=>{active=false}},[]);
  const load=useCallback(async()=>{
   if(scope==="site"&&!siteId){setNotes([]);return;}
@@ -154,7 +183,12 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
    </div>
    {scope==="private"&&<div style={{background:"#0b1220",borderRadius:10,padding:12}}>
     <label style={{display:"flex",gap:10,alignItems:"center",fontWeight:600,fontSize:14}}><input type="checkbox" checked={remind} onChange={e=>setRemind(e.target.checked)} style={{width:20,height:20}}/>🔔 {t.remind}</label>
-    {remind&&<><div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10,marginTop:12}}><label style={{fontSize:13}}>{t.date}<input type="date" min={viennaToday()} required value={reminderDate} onChange={e=>setReminderDate(e.target.value)} style={{...field,marginTop:4,fontSize:14,padding:"10px 6px"}}/></label><label style={{fontSize:13}}>{t.time}<input type="time" required value={reminderTime} onChange={e=>setReminderTime(e.target.value)} style={{...field,marginTop:4,fontSize:14,padding:"10px 6px"}}/></label></div><small style={{color:"#94a3b8"}}>{t.defaultTime} {t.permission}</small></>}
+    {remind&&<><div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10,marginTop:12}}><label style={{fontSize:13}}>{t.date}<input type="date" min={viennaToday()} required value={reminderDate} onChange={e=>setReminderDate(e.target.value)} style={{...field,marginTop:4,fontSize:14,padding:"10px 6px"}}/></label><label style={{fontSize:13}}>{t.time}<input type="time" required value={reminderTime} onChange={e=>setReminderTime(e.target.value)} style={{...field,marginTop:4,fontSize:14,padding:"10px 6px"}}/></label></div>
+     <small style={{display:"block",color:"#94a3b8",margin:"8px 0"}}>{t.defaultTime} {pushT.permission}</small>
+     {pushEnabled?<p style={{color:"#86efac",margin:"8px 0",fontSize:13}}>✓ {pushT.active}</p>:
+       <button type="button" disabled={pushBusy} onClick={()=>void activatePush()} style={{...button,background:"#1d4ed8",width:"100%",marginTop:5}}>{pushBusy?"…":pushT.enable}</button>}
+     {pushError&&<p role="alert" style={{color:"#fca5a5",fontSize:13}}>{pushError}</p>}
+    </>}
    </div>}
    {error&&<p role="alert" style={{margin:0,color:"#fca5a5"}}>{error}</p>}
    <div style={{display:"flex",gap:9,flexWrap:"wrap"}}>
