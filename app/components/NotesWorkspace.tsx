@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import type {CSSProperties,FormEvent} from "react";
 import {supabase} from "../lib/supabase";
+import {readAppLanguage} from "../lib/language";
 
 type Scope="private"|"site"|"all";
 type Site={id:number;naziv:string;status?:string};
@@ -56,7 +57,7 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
  const t=dictionary[lang]||dictionary.ba;
  const xt=extraLanguage[lang]||extraLanguage.ba;
  const pushT=({ba:{enable:"Uključi obavijesti na telefonu",active:"Obavijesti su uključene",failed:"Obavijesti nije moguće uključiti. Na iPhoneu prvo dodaj Solstone na početni ekran.",permission:"Dopusti obavijesti kada telefon zatraži."},de:{enable:"Handy-Benachrichtigungen aktivieren",active:"Benachrichtigungen aktiviert",failed:"Benachrichtigungen nicht verfügbar. Auf dem iPhone Solstone zuerst zum Home-Bildschirm hinzufügen.",permission:"Benachrichtigungen am Gerät erlauben."},en:{enable:"Enable phone notifications",active:"Notifications enabled",failed:"Notifications unavailable. On iPhone, add Solstone to the Home Screen first.",permission:"Allow notifications when your phone asks."},cz:{enable:"Zapnout oznámení v telefonu",active:"Oznámení zapnuta",failed:"Oznámení nejsou dostupná. Na iPhonu nejprve přidejte Solstone na plochu.",permission:"Povolte oznámení v telefonu."},uz:{enable:"Telefon bildirishnomalarini yoqish",active:"Bildirishnomalar yoqilgan",failed:"Bildirishnoma mavjud emas. iPhone’da Solstone’ni bosh ekranga qo‘shing.",permission:"Telefon so‘raganda ruxsat bering."}} as Record<string,Record<string,string>>)[lang]||({enable:"Uključi obavijesti",active:"Uključeno",failed:"Obavijesti nisu dostupne",permission:"Dopusti obavijesti"});
- useEffect(()=>{const l=localStorage.getItem("lang")||"ba";setLang(dictionary[l]?l:"ba");},[]);
+ useEffect(()=>{const l=readAppLanguage("ba");setLang(dictionary[l]?l:"ba");},[]);
  useEffect(()=>{if(fixedSiteId)return;let active=true;
   (async()=>{
    try{
