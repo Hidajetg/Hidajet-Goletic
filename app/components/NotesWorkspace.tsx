@@ -133,7 +133,7 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
    {(["private","site"] as const).map(s=><button type="button" key={s} onClick={()=>{setScope(s);setSiteId("");reset();setShowForm(true)}} style={{...button,background:scope===s?"#1d4ed8":"#1e293b",borderColor:scope===s?"#60a5fa":"#475569",fontSize:14}}>{s==="private"?t.mine:t.site}</button>)}
   </div>}
   {scope==="site"&&!fixedSiteId&&<label style={{display:"block",fontSize:13,marginBottom:15}}>{t.required}<select style={{...field,marginTop:5}} value={siteId} onChange={e=>{setSiteId(e.target.value);setShowForm(true)}}><option value="">{t.choose}</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}</option>)}</select></label>}
-  {compact&&<button type="button" style={{...button,background:"#166534",marginBottom:12}} onClick={()=>{setShowForm(x=>!x);if(editId)reset()}}>{showForm?t.cancel:"+ "+t.new}</button>}
+  {compact&&<button type="button" style={{...button,background:"#166534",marginBottom:12}} onClick={()=>{setShowForm(x=>!x);if(editId)reset()}}>{showForm?t.cancel:"＋ "+t.new}</button>}
   {showForm&&<form onSubmit={e=>void save(e)} style={{background:"#101827",padding:"clamp(12px,3vw,20px)",border:"1px solid #334155",borderRadius:14,display:"grid",gap:12,marginBottom:16}}>
    <h2 style={{fontSize:19,margin:0,color:"#93c5fd"}}>{editId?t.edit:t.new}</h2>
    {scope==="private"&&<label style={{fontSize:13}}>{t.optional}<select value={siteId} onChange={e=>setSiteId(e.target.value)} style={{...field,marginTop:5}}><option value="">—</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}</option>)}</select></label>}
