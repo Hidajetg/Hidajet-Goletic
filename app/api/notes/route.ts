@@ -75,7 +75,7 @@ export async function GET(req:NextRequest){
   let query=db.from("solstone_user_notes").select("*").eq("scope",scope).order("created_at",{ascending:false}).limit(150);
   query=scope==="private"?query.eq("worker_id",Number(user.id)):query.eq("baustelle_id",siteId);
   const {data,error}=await query;if(error)throw error;
-  const notes=await Promise.all((data||[]).map(present));
+  const notes=(await Promise.all((data||[]).map(present))).map(n=>({...n,mine:String(n.worker_id)===user.id||user.isAdmin}));
   if(scope==="site"&&notes.length){
    const workerIds=[...new Set((data||[]).map(n=>Number(n.worker_id)))];
    const users=await db.from("workers").select("id,name").in("id",workerIds);
