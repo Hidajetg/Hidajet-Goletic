@@ -583,6 +583,9 @@ export default function RoomMaterialPage() {
       <div style={styles.contextText}>
         {baustelleTitle} / {roomTitle}
       </div>
+      {/* Potvrđena ponuda: kontrola plana i stvarno potrošenog materijala. */}
+      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="material" lang={lang} refreshKey={roomMaterial}/>
+
 
       <section style={styles.freeBox}>
         <h2 style={styles.subtitle}>{t.freeMaterial}</h2>
@@ -828,12 +831,7 @@ export default function RoomMaterialPage() {
           </div>
         )}
       </section>
-      <details key={roomId} style={{ ...styles.box, border: "1px solid #2563eb" }}>
-        <summary style={{ color: "#60a5fa", fontWeight: "bold", cursor: "pointer", padding: "8px 0" }}>
-          {({ de: "Geplantes Material anzeigen", ba: "Prikaži planirani materijal", cz: "Zobrazit plánovaný materiál", uz: "Rejalashtirilgan materialni ko‘rsatish", en: "Show planned materials" } as Record<string, string>)[lang] || "Show planned materials"}
-        </summary>
-      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="material" lang={lang} refreshKey={roomMaterial}/>
-      </details>
+
     </main>
   );
 }
