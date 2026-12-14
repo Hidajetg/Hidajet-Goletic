@@ -5,7 +5,7 @@ import {supabase} from "../lib/supabase";
 
 type Scope="private"|"site";
 type Site={id:number;naziv:string;status?:string};
-type Note={id:number;scope:Scope;worker_id:number;baustelle_id:number|null;title:string;body:string;images:string[];audioUrl:string|null;remind_at:string|null;reminded_at:string|null;acknowledged_at:string|null;completed_at:string|null;created_at:string;author?:string};
+type Note={id:number;scope:Scope;worker_id:number;baustelle_id:number|null;title:string;body:string;images:string[];audioUrl:string|null;remind_at:string|null;reminded_at:string|null;acknowledged_at:string|null;completed_at:string|null;created_at:string;author?:string;mine?:boolean};
 type Props={fixedSiteId?:string;compact?:boolean};
 const dictionary:Record<string,Record<string,string>>={
  ba:{mine:"Privatne napomene",site:"Napomene za gradilište",new:"Nova napomena",choose:"Odaberi gradilište",optional:"Gradilište (neobavezno)",required:"Gradilište",title:"Naslov",body:"Tekst napomene",photo:"Dodaj slike",audio:"Glasovna napomena",record:"Snimi glas",stop:"Zaustavi snimanje",recording:"Snimanje traje…",uploadAudio:"Ili odaberi audio datoteku",remind:"Podsjeti me na telefonu",date:"Datum",time:"Vrijeme",defaultTime:"Početno vrijeme je 07:00, možeš ga promijeniti.",save:"Spremi napomenu",saving:"Spremam…",edit:"Uredi",remove:"Obriši",cancel:"Odustani",empty:"Nema napomena.",notified:"Podsjetnik",due:"Podsjetnik je dospio",ack:"Pročitano",done:"Urađeno",reopen:"Ponovo otvori",created:"Napisano",attachments:"Prilozi",photoCount:"slika",error:"Napomene se ne mogu učitati.",permission:"Za obavijest na telefonu uključi obavijesti za Solstone.",audioUnavailable:"Mikrofon nije dostupan. Možeš odabrati audio datoteku.",deleteConfirm:"Obrisati ovu napomenu?",uploadFailed:"Napomena je spremljena, ali prilog nije. Otvori uređivanje i pošalji prilog ponovo.",today:"Danas"},
@@ -185,8 +185,10 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
     <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:12}}>
      {due&&<button type="button" onClick={()=>void change(note.id,"ack")} style={{...button,background:"#92400e"}}>{t.ack}</button>}
      {scope==="site"&&<button type="button" onClick={()=>void change(note.id,"complete",!note.completed_at)} style={{...button,background:"#166534"}}>{note.completed_at?t.reopen:t.done}</button>}
-     <button type="button" onClick={()=>edit(note)} style={button}>{t.edit}</button>
-     <button type="button" onClick={()=>void remove(note.id)} style={{...button,background:"#7f1d1d",borderColor:"#991b1b"}}>{t.remove}</button>
+     {note.mine&&<>
+      <button type="button" onClick={()=>edit(note)} style={button}>{t.edit}</button>
+      <button type="button" onClick={()=>void remove(note.id)} style={{...button,background:"#7f1d1d",borderColor:"#991b1b"}}>{t.remove}</button>
+     </>}
     </div>
    </article>;
   })}</div>
