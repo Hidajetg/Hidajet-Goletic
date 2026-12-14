@@ -10,7 +10,7 @@ const ADMINI = ["Hido", "Steffi", "Admin"];
 const translations: any = {
   de: {
     back: "← Zurück zum Dashboard",
-    title: "Private Notiz",
+    title: "Meine Notizen",
     newNote: "Neue Notiz",
     baustelle: "Baustelle",
     chooseBaustelle: "Baustelle auswählen",
@@ -32,7 +32,7 @@ const translations: any = {
   },
   ba: {
     back: "← Nazad na Dashboard",
-    title: "Privatna bilješka",
+    title: "Moje napomene",
     newNote: "Nova bilješka",
     baustelle: "Baustelle",
     chooseBaustelle: "Odaberi Baustelle",
@@ -54,7 +54,7 @@ const translations: any = {
   },
   uz: {
     back: "← Dashboardga qaytish",
-    title: "Shaxsiy eslatma",
+    title: "Mening eslatmalarim",
     newNote: "Yangi eslatma",
     baustelle: "Obyekt",
     chooseBaustelle: "Obyektni tanlang",
@@ -76,7 +76,7 @@ const translations: any = {
   },
   en: {
     back: "← Back to Dashboard",
-    title: "Private note",
+    title: "My notes",
     newNote: "New note",
     baustelle: "Site",
     chooseBaustelle: "Choose site",
@@ -99,7 +99,7 @@ const translations: any = {
 
   cz: {
     back: "← Zpět na Dashboard",
-    title: "Soukromá poznámka",
+    title: "Moje poznámky",
     newNote: "Nová poznámka",
     baustelle: "Stavba",
     chooseBaustelle: "Vyberte stavbu",
