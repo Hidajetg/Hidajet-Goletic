@@ -85,8 +85,8 @@ export default function AdminAiEntries() {
   return <main style={{background:"#070707",minHeight:"100vh",padding:"20px 14px",color:"#f3f3f3"}}>
     <div style={{maxWidth:980,margin:"0 auto"}}>
       <Link href="/dashboard" style={button}>← Dashboard</Link>
-      <h1 style={{color:"#f97316",marginTop:22,fontSize:28}}>🤖 AI Baustellen-Info · Administrator</h1>
-      <p style={{color:"#ccc"}}>Dodaj radne upute, napomene i informacije iz ponude za pojedino gradilište. Novi unosi se spremaju kao nacrti i ne objavljuju se automatski.</p>
+      <h1 style={{color:"#93c5fd",marginTop:22,fontSize:26}}>AI – Ponuda i kontrola gradilišta</h1>
+      <p style={{color:"#ccc"}}>Učitaj ponudu, provjeri sve pozicije i odredi šta je materijal, a šta rad. Potvrđeni plan služi radnicima za kontrolu stvarne potrošnje i izvedenih radova po prostoriji. Ponuda nikad nije automatski evidentirana kao potrošen materijal.</p>
       <form data-native-back-managed onSubmit={e=>void save(e)} style={{background:"#121212",border:"1px solid #444",borderRadius:14,padding:16,display:"grid",gap:14}}>
         <label>Baustelle / Gradilište
           <select required value={siteId} onChange={e=>setSiteId(e.target.value)} style={{...control,marginTop:7}}>
@@ -101,7 +101,7 @@ export default function AdminAiEntries() {
           </select>
         </label>
         {kind==="angebot"&&<section style={{padding:14,background:"#19140e",border:"1px solid #815723",borderRadius:10,display:"grid",gap:12}}>
-          <strong style={{color:"#fb923c",fontSize:18}}>🤖 AI – Angebot in Arbeitsplan umwandeln</strong>
+          <strong style={{color:"#fb923c",fontSize:18}}>Učitaj ponudu (Angebot) i pripremi kontrolni plan</strong>
           <p style={{color:"#e5e5e5",margin:0}}>Dodaj ponudu (PDF, DOCX, JPG, PNG ili TXT) ili zalijepi njen tekst. AI priprema pregled pozicija, količina, radova i materijala kao <b>nacrt za provjeru</b>. Dokument se šalje AI servisu tek kada klikneš dugme za analizu.</p>
           <label>Datoteka ponude (do 4 MB)
             <input type="file" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.webp" onChange={async e=>{const selected=Array.from(e.currentTarget.files || []);e.currentTarget.value="";try{setOfferFile(await capturePickedFile(selected));}catch(error){setMessage(String(error));}}}
@@ -130,8 +130,8 @@ export default function AdminAiEntries() {
         {error&&<p role="alert" style={{color:"#fca5a5",margin:0}}>{error}</p>}
       </form>
       <section style={{marginTop:20,background:"#121212",border:"1px solid #444",borderRadius:14,padding:16}}>
-        <h2 style={{color:"#f97316",fontSize:20}}>Postojeći AI unosi ({entries.length})</h2>
-        {entries.length===0?<p style={{color:"#aaa"}}>Još nema unosa.</p>:entries.map(e=><article key={e.id} style={{borderTop:"1px solid #333",padding:"12px 0"}}>
+        <h2 style={{color:"#93c5fd",fontSize:20}}>Ponude i AI unosi za odabrano gradilište ({entries.filter(e=>!siteId||e.baustelle_id===Number(siteId)).length})</h2>
+        {entries.filter(e=>!siteId||e.baustelle_id===Number(siteId)).length===0?<p style={{color:"#aaa"}}>Još nema unosa za odabrano gradilište.</p>:entries.filter(e=>!siteId||e.baustelle_id===Number(siteId)).map(e=><article key={e.id} style={{borderTop:"1px solid #333",padding:"12px 0"}}>
           <strong>{sites.find(s=>s.id===e.baustelle_id)?.naziv||"Baustelle"} · {e.title}</strong>
           <small style={{display:"block",color:"#aaa"}}>{e.kind} · {e.status} · {e.created_by} · {new Date(e.created_at).toLocaleDateString("de-AT")}</small>
           {e.kind==="angebot"&&<><OfferMaterialPlan entryId={e.id}/><details style={{marginTop:10}}><summary>Uporedi ponudu sa stvarnim unosima</summary><OfferPlanView siteId={String(e.baustelle_id)}/></details></>}
