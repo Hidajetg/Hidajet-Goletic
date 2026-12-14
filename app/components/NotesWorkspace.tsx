@@ -23,6 +23,16 @@ const extraLanguage:Record<string,{all:string;send:string;broadcastHint:string;c
 };
 const field:CSSProperties={width:"100%",boxSizing:"border-box",minHeight:45,padding:"11px 12px",fontSize:16,borderRadius:9,background:"#101827",color:"#f8fafc",border:"1px solid #475569"};
 const button:CSSProperties={padding:"11px 15px",minHeight:44,borderRadius:9,border:"1px solid #475569",background:"#1e293b",color:"#fff",fontWeight:600,cursor:"pointer"};
+function vapidBytes(value:string){
+ const key=value.replace(/-/g,"+").replace(/_/g,"/");
+ return Uint8Array.from(atob(key+"=".repeat((4-key.length%4)%4)),c=>c.charCodeAt(0));
+}
+function sameSubscriptionKey(subscription:PushSubscription,bytes:Uint8Array){
+ const key=subscription.options?.applicationServerKey;
+ if(!key)return false;
+ const existing=new Uint8Array(key);
+ return existing.length===bytes.length&&existing.every((byte,i)=>byte===bytes[i]);
+}
 function viennaToday(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
 function defaultReminderDate(){
  const time=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Vienna",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date());
@@ -56,7 +66,8 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
     if(!subscription)return;
     const response=await fetch("/api/notes/web-push?endpoint="+encodeURIComponent(subscription.endpoint),{credentials:"same-origin",cache:"no-store"});
     const result=await response.json();
-    if(active)setPushEnabled(!!result.enabled);
+    const matches=!!result.publicKey&&sameSubscriptionKey(subscription,vapidBytes(String(result.publicKey)));
+    if(active)setPushEnabled(!!result.enabled&&matches);
    }catch{}
   })();
   return()=>{active=false};
@@ -72,10 +83,12 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
    const config=await settings.json();
    if(!settings.ok||!config.supported||!config.publicKey)throw Error(pushT.failed);
    const worker=await navigator.serviceWorker.register("/solstone-notes-sw.js",{scope:"/"});
-   const key=String(config.publicKey).replace(/-/g,"+").replace(/_/g,"/");
-   const raw=atob(key+"=".repeat((4-key.length%4)%4));
-   const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+   const bytes=vapidBytes(String(config.publicKey));
    let subscription=await worker.pushManager.getSubscription();
+   if(subscription&&!sameSubscriptionKey(subscription,bytes)){
+    await subscription.unsubscribe();
+    subscription=null;
+   }
    if(!subscription)subscription=await worker.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
    const registered=await fetch("/api/notes/web-push",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({endpoint:subscription.endpoint})});
    const res=await registered.json();if(!registered.ok)throw Error(res.error||pushT.failed);
