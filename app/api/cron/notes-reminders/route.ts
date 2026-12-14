@@ -2,6 +2,7 @@ import {timingSafeEqual} from "node:crypto";
 import {NextRequest,NextResponse} from "next/server";
 import {supabaseAdmin as db} from "../../../lib/supabase-admin";
 import {notifyNativeWorkers} from "../../../lib/native-push";
+import {notifyNoteWebPush} from "../../../lib/note-web-push";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -33,7 +34,8 @@ export async function GET(req:NextRequest){
   let delivered=0;
   let attempted=0;
   for(const [workerId,ids] of byUser){
-   const sent=await notifyNativeWorkers([workerId],"reminder","notes");
+   const [native,web]=await Promise.all([notifyNativeWorkers([workerId],"reminder","notes"),notifyNoteWebPush(workerId)]);
+   const sent=native+web;
    const payload:any={reminder_last_attempt_at:now.toISOString()};
    if(sent>0){payload.reminded_at=now.toISOString();delivered+=ids.length;}
    const {error}=await db.from("solstone_user_notes").update(payload).in("id",ids)
