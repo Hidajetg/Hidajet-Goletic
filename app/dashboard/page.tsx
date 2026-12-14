@@ -261,6 +261,18 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    if(authLoading||authError||!workerName)return;
+    const language=["de","ba","en","cz","uz"].includes(lang)?lang:"de";
+    void fetch("/api/notes/language",{method:"POST",credentials:"same-origin",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({language})}).catch(()=>{});
+    if("serviceWorker" in navigator){
+      void navigator.serviceWorker.getRegistration("/").then(reg=>
+        reg?.active?.postMessage({type:"SOLSTONE_NOTES_LANGUAGE",language})
+      ).catch(()=>{});
+    }
+  },[lang,authLoading,authError,workerName]);
+
+  useEffect(() => {
     if (authLoading || authError || isAdmin || !workerName) {
       setAssignedCars([]);
       return;
