@@ -5,11 +5,17 @@ import {allowedNoteWebPushEndpoint,noteVapidPublicKey,noteWebPushConfigured} fro
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
-export async function GET(){
+export async function GET(req:NextRequest){
  const user=await getVerifiedAppUser();
  if(!user)return reply({error:"Prijava je istekla."},401);
- const {data}=await db.from("solstone_note_web_push").select("id").eq("worker_id",user.id).limit(1);
- return reply({supported:noteWebPushConfigured(),publicKey:noteVapidPublicKey(),enabled:!!data?.length});
+ const endpoint=req.nextUrl.searchParams.get("endpoint");
+ let enabled=false;
+ if(endpoint&&allowedNoteWebPushEndpoint(endpoint)){
+  const {data,error}=await db.from("solstone_note_web_push").select("id").eq("worker_id",Number(user.id)).eq("endpoint",endpoint).limit(1);
+  if(error)throw error;
+  enabled=!!data?.length;
+ }
+ return reply({supported:noteWebPushConfigured(),publicKey:noteVapidPublicKey(),enabled});
 }
 export async function POST(req:NextRequest){
  const user=await getVerifiedAppUser();
