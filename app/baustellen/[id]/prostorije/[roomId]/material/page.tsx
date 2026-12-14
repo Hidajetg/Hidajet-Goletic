@@ -583,10 +583,6 @@ export default function RoomMaterialPage() {
       <div style={styles.contextText}>
         {baustelleTitle} / {roomTitle}
       </div>
-      {/* Potvrđena ponuda: kontrola plana i stvarno potrošenog materijala. */}
-      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="material" lang={lang} refreshKey={roomMaterial} canEnter onSaved={()=>void loadData()}/>
-
-
       <section style={styles.freeBox}>
         <h2 style={styles.subtitle}>{t.freeMaterial}</h2>
 
@@ -832,6 +828,32 @@ export default function RoomMaterialPage() {
         )}
       </section>
 
+      {/* Kontrolni plan je sekundarni dio ekrana, dostupan jednim dodirom. */}
+      <details style={styles.offerPlanDetails}>
+        <summary style={styles.offerPlanSummary}>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <strong style={{ display: "block", fontSize: "15px" }}>
+              {({ba:"Kontrola materijala iz ponude",de:"Materialkontrolle laut Angebot",en:"Material control from offer",uz:"Taklifdagi material nazorati",cz:"Kontrola materiálu z nabídky"} as Record<string,string>)[lang] || "Kontrola materijala iz ponude"}
+            </strong>
+            <small style={{ display: "block", marginTop: 4, color: "#b6c8df", fontSize: "12px", lineHeight: 1.4 }}>
+              {({ba:"Otvori planirane količine, potrošnju i preostalo.",de:"Geplante Mengen, Verbrauch und Rest anzeigen.",en:"View planned, used and remaining amounts.",uz:"Reja, sarf va qolgan miqdorni ko‘rish.",cz:"Zobrazit plán, spotřebu a zůstatek."} as Record<string,string>)[lang] || "Otvori plan i potrošnju."}
+            </small>
+          </span>
+          <span aria-hidden="true" style={{ fontSize: "20px", color: "#93c5fd", padding: "0 5px" }}>▾</span>
+        </summary>
+        <div style={{ padding: "0 8px 8px" }}>
+          <OfferPlanView
+            siteId={baustelleId}
+            roomId={roomId}
+            kind="material"
+            lang={lang}
+            refreshKey={roomMaterial}
+            canEnter
+            onSaved={() => void loadData()}
+          />
+        </div>
+      </details>
+
     </main>
   );
 }
@@ -841,8 +863,8 @@ const styles: any = {
     background: "#000",
     minHeight: "100vh",
     color: "white",
-    padding: "16px",
-    paddingBottom: "40px",
+    padding: "clamp(10px, 3vw, 16px)",
+    paddingBottom: "max(50px, env(safe-area-inset-bottom))",
   },
 
   backLink: {
@@ -853,7 +875,7 @@ const styles: any = {
   },
 
   title: {
-    fontSize: "34px",
+    fontSize: "clamp(25px, 5vw, 34px)",
     fontWeight: "bold",
     marginTop: "26px",
     marginBottom: "8px",
@@ -1020,7 +1042,7 @@ const styles: any = {
     borderRadius: "10px",
     padding: "10px",
     display: "grid",
-    gridTemplateColumns: "1fr auto",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
     gap: "10px",
     alignItems: "center",
   },
@@ -1075,7 +1097,7 @@ const styles: any = {
     borderRadius: "10px",
     padding: "10px",
     display: "grid",
-    gridTemplateColumns: "1fr auto",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
     gap: "10px",
     alignItems: "center",
   },
@@ -1091,7 +1113,7 @@ const styles: any = {
     gap: "6px",
     alignItems: "center",
     flexWrap: "wrap",
-    justifyContent: "flex-end",
+    justifyContent: "flex-start",
   },
 
   minusButton: {
@@ -1099,8 +1121,8 @@ const styles: any = {
     color: "white",
     border: "none",
     borderRadius: "8px",
-    width: "34px",
-    height: "34px",
+    width: "44px",
+    height: "44px",
     fontWeight: "bold",
     cursor: "pointer",
   },
@@ -1110,8 +1132,8 @@ const styles: any = {
     color: "white",
     border: "none",
     borderRadius: "8px",
-    width: "34px",
-    height: "34px",
+    width: "44px",
+    height: "44px",
     fontWeight: "bold",
     cursor: "pointer",
   },
@@ -1124,6 +1146,25 @@ const styles: any = {
     borderRadius: "8px",
     padding: "8px",
     fontWeight: "bold",
+  },
+
+  offerPlanDetails: {
+    background: "#0f172a",
+    border: "1px solid #2563eb",
+    borderRadius: "13px",
+    marginTop: "16px",
+    overflow: "hidden",
+  },
+
+  offerPlanSummary: {
+    cursor: "pointer",
+    display: "flex",
+    gap: "12px",
+    alignItems: "center",
+    minHeight: "56px",
+    padding: "13px 15px",
+    color: "#f8fafc",
+    WebkitTapHighlightColor: "transparent",
   },
 
   deleteButton: {
