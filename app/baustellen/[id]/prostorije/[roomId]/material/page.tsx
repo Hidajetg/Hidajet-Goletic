@@ -584,7 +584,7 @@ export default function RoomMaterialPage() {
         {baustelleTitle} / {roomTitle}
       </div>
       {/* Potvrđena ponuda: kontrola plana i stvarno potrošenog materijala. */}
-      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="material" lang={lang} refreshKey={roomMaterial}/>
+      <OfferPlanView siteId={baustelleId} roomId={roomId} kind="material" lang={lang} refreshKey={roomMaterial} canEnter onSaved={()=>void loadData()}/>
 
 
       <section style={styles.freeBox}>
