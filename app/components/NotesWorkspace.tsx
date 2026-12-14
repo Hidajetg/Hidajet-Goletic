@@ -200,17 +200,29 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
   }catch(e){setError(e instanceof Error?e.message:"Greška");}
  }
  return <div style={{color:"#f1f5f9",maxWidth:1000,margin:"0 auto"}}>
-  {!fixedSiteId&&<div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8,margin:"0 0 16px"}}>
-   {(["private","site"] as const).map(s=><button type="button" key={s} onClick={()=>{setScope(s);setSiteId("");reset();setShowForm(true)}} style={{...button,background:scope===s?"#1d4ed8":"#1e293b",borderColor:scope===s?"#60a5fa":"#475569",fontSize:14}}>{s==="private"?t.mine:t.site}</button>)}
-  </div>}
+  {!fixedSiteId&&<>
+  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,170px),1fr))",gap:8,margin:"0 0 12px"}}>
+   {(["private","site","all"] as const).map(s=><button type="button" key={s} onClick={()=>{setScope(s);setSiteId("");reset();setShowForm(s!=="all"||isAdmin)}} style={{...button,background:scope===s?"#1d4ed8":"#1e293b",borderColor:scope===s?"#60a5fa":"#475569",fontSize:14}}>
+    {s==="private"?t.mine:s==="site"?t.site:xt.all}
+   </button>)}
+  </div>
+  <div style={{padding:"10px 12px",marginBottom:15,border:"1px solid #334155",background:"#101827",borderRadius:10}}>
+   {pushEnabled?<span style={{color:"#86efac",fontSize:13}}>✓ {pushT.active}</span>:
+    <button type="button" onClick={()=>void activatePush()} disabled={pushBusy} style={{...button,width:"100%",background:"#075985"}}>
+     🔔 {pushBusy?"…":pushT.enable}
+    </button>}
+   {pushError&&<p role="alert" style={{color:"#fca5a5",fontSize:13}}>{pushError}</p>}
+  </div>
+  </>}
   {scope==="site"&&!fixedSiteId&&<label style={{display:"block",fontSize:13,marginBottom:15}}>{t.required}<select style={{...field,marginTop:5}} value={siteId} onChange={e=>{setSiteId(e.target.value);setShowForm(true)}}><option value="">{t.choose}</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}</option>)}</select></label>}
   {compact&&<button type="button" style={{...button,background:"#166534",marginBottom:12}} onClick={()=>{setShowForm(x=>!x);if(editId)reset()}}>{showForm?t.cancel:"＋ "+t.new}</button>}
-  {showForm&&<form onSubmit={e=>void save(e)} style={{background:"#101827",padding:"clamp(12px,3vw,20px)",border:"1px solid #334155",borderRadius:14,display:"grid",gap:12,marginBottom:16}}>
-   <h2 style={{fontSize:19,margin:0,color:"#93c5fd"}}>{editId?t.edit:t.new}</h2>
+  {showForm&&(scope!=="all"||isAdmin)&&<form onSubmit={e=>void save(e)} style={{background:"#101827",padding:"clamp(12px,3vw,20px)",border:"1px solid #334155",borderRadius:14,display:"grid",gap:12,marginBottom:16}}>
+   <h2 style={{fontSize:19,margin:0,color:"#93c5fd"}}>{editId?t.edit:scope==="all"?xt.send:t.new}</h2>
+   {scope==="all"&&<p style={{margin:0,color:"#fcd34d",fontSize:13,lineHeight:1.55}}>{xt.broadcastHint}</p>}
    {scope==="private"&&<label style={{fontSize:13}}>{t.optional}<select value={siteId} onChange={e=>setSiteId(e.target.value)} style={{...field,marginTop:5}}><option value="">—</option>{sites.map(s=><option key={s.id} value={s.id}>{s.naziv}</option>)}</select></label>}
-   <input style={field} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t.title} maxLength={180}/>
-   <textarea style={{...field,minHeight:110,resize:"vertical"}} value={body} onChange={e=>setBody(e.target.value)} placeholder={t.body} maxLength={10000}/>
-   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,190px),1fr))",gap:10}}>
+   <input style={field} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t.title} maxLength={scope==="all"?120:180}/>
+   <textarea style={{...field,minHeight:110,resize:"vertical"}} value={body} onChange={e=>setBody(e.target.value)} placeholder={t.body} maxLength={scope==="all"?1800:10000}/>
+   {scope!=="all"&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,190px),1fr))",gap:10}}>
     <label style={{...button,display:"block",fontWeight:500}}>
      <span>📷 {t.photo} ({photos.length}/5)</span>
      <input type="file" accept="image/*,.heic,.heif" multiple onChange={e=>{const files=Array.from(e.target.files||[]);setPhotos(prev=>[...prev,...files].slice(0,5));e.currentTarget.value=""}} style={{width:"100%",marginTop:7,fontSize:12}}/>
@@ -219,8 +231,12 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
      <span>🎤 {t.audio}</span>
      <button type="button" onClick={()=>void (recording?stopRecording():startRecording())} style={{...button,background:recording?"#991b1b":"#1d4ed8"}}>{recording?t.stop:t.record}</button>
      {recording&&<small style={{color:"#fca5a5"}}>{t.recording}</small>}
-     <label style={{fontSize:12,color:"#cbd5e1"}}>{t.uploadAudio}<input type="file" accept="audio/*,.m4a,.mp3,.ogg,.wav,.webm" onChange={e=>setAudio(e.target.files?.[0]||null)} style={{width:"100%",fontSize:12,marginTop:5}}/></label>
-     {audio&&<small style={{overflowWrap:"anywhere"}}>{audio.name}</small>}
+     <label style={{display:"grid",alignItems:"center",gap:5,padding:"13px 12px",background:"#1e3a8a",border:"1px solid #60a5fa",borderRadius:10,cursor:"pointer",minHeight:54,color:"#fff"}}>
+      <strong style={{fontSize:14}}>🎵 {xt.chooseAudio}</strong>
+      <span style={{fontSize:12,color:audio?"#bbf7d0":"#dbeafe",overflowWrap:"anywhere"}}>{audio?"✓ "+xt.selectedAudio+": "+audio.name:xt.noAudio}</span>
+      <input type="file" accept="audio/*,.m4a,.mp3,.ogg,.wav,.webm" onChange={e=>{setAudio(e.target.files?.[0]||null);e.currentTarget.value=""}} style={{position:"absolute",width:1,height:1,overflow:"hidden",opacity:0,pointerEvents:"none"}}/>
+     </label>
+     {audio&&<button type="button" onClick={()=>setAudio(null)} style={{...button,background:"#334155",fontSize:13}}>✕ {xt.clearAudio}</button>}
     </div>
    </div>
    {scope==="private"&&<div style={{background:"#0b1220",borderRadius:10,padding:12}}>
@@ -234,7 +250,7 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
    </div>}
    {error&&<p role="alert" style={{margin:0,color:"#fca5a5"}}>{error}</p>}
    <div style={{display:"flex",gap:9,flexWrap:"wrap"}}>
-    <button type="submit" disabled={busy||recording} style={{...button,background:"#15803d",borderColor:"#22c55e",flex:"1 1 190px"}}>{busy?t.saving:t.save}</button>
+    <button type="submit" disabled={busy||recording} style={{...button,background:"#15803d",borderColor:"#22c55e",flex:"1 1 190px"}}>{busy?t.saving:scope==="all"?xt.send:t.save}</button>
     {editId!==null&&<button type="button" onClick={()=>{reset();setShowForm(false)}} style={button}>{t.cancel}</button>}
    </div>
   </form>}
@@ -247,6 +263,7 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
    return <article key={note.id} style={{padding:"14px",borderRadius:12,border:"1px solid "+(due?"#f59e0b":"#334155"),background:"#101827"}}>
     <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap",alignItems:"center"}}>
      <strong style={{overflowWrap:"anywhere"}}>{note.title||t.new}</strong>
+     {scope==="all"&&!note.read_at&&<span style={{color:"#fbbf24",background:"#713f12",borderRadius:7,padding:"4px 8px",fontSize:12}}>● {xt.unread}</span>}
      {note.completed_at&&<span style={{color:"#86efac"}}>✓ {t.done}</span>}
      {due&&<span style={{color:"#fbbf24"}}>🔔 {t.due}</span>}
     </div>
@@ -261,8 +278,9 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
     <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:12}}>
      {due&&<button type="button" onClick={()=>void change(note.id,"ack")} style={{...button,background:"#92400e"}}>{t.ack}</button>}
      {scope==="site"&&<button type="button" onClick={()=>void change(note.id,"complete",!note.completed_at)} style={{...button,background:"#166534"}}>{note.completed_at?t.reopen:t.done}</button>}
+     {scope==="all"&&!note.read_at&&<button type="button" onClick={()=>void change(note.id,"ack")} style={{...button,background:"#166534"}}>✓ {xt.markRead}</button>}
      {note.mine&&<>
-      <button type="button" onClick={()=>edit(note)} style={button}>{t.edit}</button>
+      {scope!=="all"&&<button type="button" onClick={()=>edit(note)} style={button}>{t.edit}</button>}
       <button type="button" onClick={()=>void remove(note.id)} style={{...button,background:"#7f1d1d",borderColor:"#991b1b"}}>{t.remove}</button>
      </>}
     </div>
