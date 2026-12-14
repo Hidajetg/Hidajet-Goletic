@@ -251,7 +251,7 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
      </label>
      {audio&&<button type="button" onClick={()=>setAudio(null)} style={{...button,background:"#334155",fontSize:13}}>✕ {xt.clearAudio}</button>}
     </div>
-   </div>
+   </div>}
    {scope==="private"&&<div style={{background:"#0b1220",borderRadius:10,padding:12}}>
     <label style={{display:"flex",gap:10,alignItems:"center",fontWeight:600,fontSize:14}}><input type="checkbox" checked={remind} onChange={e=>setRemind(e.target.checked)} style={{width:20,height:20}}/>🔔 {t.remind}</label>
     {remind&&<><div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10,marginTop:12}}><label style={{fontSize:13}}>{t.date}<input type="date" min={viennaToday()} required value={reminderDate} onChange={e=>setReminderDate(e.target.value)} style={{...field,marginTop:4,fontSize:14,padding:"10px 6px"}}/></label><label style={{fontSize:13}}>{t.time}<input type="time" required value={reminderTime} onChange={e=>setReminderTime(e.target.value)} style={{...field,marginTop:4,fontSize:14,padding:"10px 6px"}}/></label></div>
