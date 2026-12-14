@@ -10,6 +10,7 @@ import "./original-dashboard.css";
 import AdminDashboardExtras from "./AdminDashboardExtras";
 import WorkerDashboardSchedule from "./WorkerDashboardSchedule";
 import AdminAiFloating from "./AdminAiFloating";
+import AdminBroadcastNotice from "./AdminBroadcastNotice";
 
 type UserRole = "admin" | "worker";
 
@@ -606,6 +607,7 @@ export default function DashboardPage() {
         )}
       </div>
 
+      {!isAdmin && <AdminBroadcastNotice lang={lang as AppLanguage} />}
       {!isAdmin && (
         <h2 style={{ ...subtitleStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 16, marginBottom: 8 }}>
           <span>{t.welcome} {workerName}</span>
