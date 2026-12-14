@@ -24,16 +24,28 @@ async function language(){
 self.addEventListener("push",event=>{
  event.waitUntil((async()=>{
   const lang=await language(),label=labels[lang];
-  await self.registration.showNotification(label.title,{
-   body:label.body,tag:"solstone-user-notes",renotify:true,
-   data:{url:"/private-notes?view=all"}
+  let title=label.title,body=label.body,route="/private-notes";
+  try{
+   const response=await fetch("/api/notes/notification-preview?lang="+encodeURIComponent(lang),{
+    credentials:"include",cache:"no-store"
+   });
+   if(response.ok){
+    const note=await response.json();
+    if(typeof note.title==="string"&&note.title.trim())title=note.title;
+    if(typeof note.body==="string"&&note.body.trim())body=note.body;
+    if(typeof note.route==="string"&&note.route.startsWith("/private-notes"))route=note.route;
+   }
+  }catch{}
+  await self.registration.showNotification(title,{
+   body,tag:"solstone-user-notes",renotify:true,
+   data:{url:route}
   });
  })());
 });
 self.addEventListener("notificationclick",event=>{
  event.notification.close();
  event.waitUntil((async()=>{
-  const url="/private-notes?view=all";
+  const url=event.notification.data?.url||"/private-notes";
   const existing=await self.clients.matchAll({type:"window",includeUncontrolled:true});
   for(const client of existing)if(new URL(client.url).origin===self.location.origin){
    if("navigate" in client)await client.navigate(url);
