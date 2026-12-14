@@ -926,9 +926,12 @@ export default function BaustelleDetailPage() {
           "Baustelle"}
       </h1>
 
-      {/* ======================
-          GORNJI BLOK
-      ====================== */}
+      <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:12,marginBottom:18,color:"#cbd5e1",fontSize:14}}>
+        {baustelle.lokacija && <span>📍 {baustelle.lokacija}</span>}
+        <span style={{background:baustelle.status === "Aktiv" ? "#123e32" : "#334155",color:baustelle.status === "Aktiv" ? "#86efac" : "#e2e8f0",borderRadius:999,padding:"4px 11px",fontWeight:650}}>
+          {baustelle.status === "Aktiv" ? t.active : baustelle.status}
+        </span>
+      </div>
 
       <div
         style={isAdmin ? topInfoBoxStyle : {...topInfoBoxStyle,display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",padding:8,gap:8,marginBottom:10}}
@@ -1060,39 +1063,7 @@ export default function BaustelleDetailPage() {
           </Link>
         )}
 
-        {isAdmin && <><div
-          style={
-            topDividerStyle
-          }
-        />
 
-        <div
-          style={
-            basicInfoStyle
-          }
-        >
-          {baustelle.lokacija && (
-            <p>
-              <strong>
-                {t.location}:
-              </strong>{" "}
-              {
-                baustelle.lokacija
-              }
-            </p>
-          )}
-
-          <p>
-            <strong>
-              {t.status}:
-            </strong>{" "}
-
-            {baustelle.status ===
-            "Aktiv"
-              ? t.active
-              : baustelle.status}
-          </p>
-        </div></>}
       </div>
 
       {/* ======================
@@ -1495,115 +1466,107 @@ export default function BaustelleDetailPage() {
 ===================================================== */
 
 const mainStyle: any = {
-  background: "#000",
-  minHeight: "100vh",
-  color: "white",
-  padding: "40px",
+  "background": "#080d16",
+  "minHeight": "100vh",
+  "color": "#f8fafc",
+  "padding": "clamp(14px, 2.4vw, 32px)",
+  "boxSizing": "border-box",
+  "width": "100%",
+  "overflowX": "hidden"
 };
 
 const backLinkStyle: any = {
-  color: "#3b82f6",
-  textDecoration: "none",
-  fontWeight: "bold",
-  fontSize: "18px",
+  "color": "#93c5fd",
+  "textDecoration": "none",
+  "fontWeight": 600,
+  "fontSize": "14px"
 };
 
 const titleStyle: any = {
-  fontSize: "56px",
-  fontWeight: "bold",
-  marginTop: "25px",
-  marginBottom: "30px",
+  "fontSize": "clamp(28px, 3vw, 38px)",
+  "fontWeight": 750,
+  "marginTop": "14px",
+  "marginBottom": "7px",
+  "letterSpacing": "-0.03em",
+  "overflowWrap": "anywhere"
 };
 
 const topInfoBoxStyle: any = {
-  background: "#111",
-  padding: "25px",
-  borderRadius: "20px",
-  marginBottom: "25px",
-
-  display: "flex",
-  alignItems: "center",
-
-  gap: "30px",
-
-  flexWrap: "wrap",
+  "background": "#111827",
+  "padding": "14px",
+  "borderRadius": "16px",
+  "marginBottom": "16px",
+  "display": "grid",
+  "gridTemplateColumns": "repeat(auto-fit, minmax(min(100%, 210px), 1fr))",
+  "gap": "12px",
+  "border": "1px solid #253044"
 };
 
 const googleButtonStyle: any = {
-  background: "#2563eb",
-  color: "white",
-
-  borderRadius: "16px",
-
-  padding: "25px 35px",
-
-  minWidth: "260px",
-
-  textDecoration: "none",
-
-  textAlign: "center",
-
-  fontWeight: "bold",
-
-  display: "block",
+  "background": "#1d4ed8",
+  "color": "white",
+  "borderRadius": "12px",
+  "padding": "16px 12px",
+  "minWidth": 0,
+  "textDecoration": "none",
+  "textAlign": "center",
+  "fontWeight": 650,
+  "display": "block",
+  "overflowWrap": "anywhere"
 };
 
 const visualizationButtonStyle: any = {
-  background: "#7c3aed",
-  color: "white",
-
-  borderRadius: "16px",
-
-  padding: "25px 35px",
-
-  minWidth: "260px",
-
-  textDecoration: "none",
-
-  textAlign: "center",
-
-  fontWeight: "bold",
-
-  display: "block",
+  "background": "#6d28d9",
+  "color": "white",
+  "borderRadius": "12px",
+  "padding": "16px 12px",
+  "minWidth": 0,
+  "textDecoration": "none",
+  "textAlign": "center",
+  "fontWeight": 650,
+  "display": "block",
+  "overflowWrap": "anywhere"
 };
 
 const bauDocumentationButtonStyle: any = {
-  background: "#059669",
-  color: "white",
-
-  borderRadius: "16px",
-
-  padding: "25px 35px",
-
-  minWidth: "260px",
-
-  textDecoration: "none",
-
-  textAlign: "center",
-
-  fontWeight: "bold",
-
-  display: "block",
+  "background": "#047857",
+  "color": "white",
+  "borderRadius": "12px",
+  "padding": "16px 12px",
+  "minWidth": 0,
+  "textDecoration": "none",
+  "textAlign": "center",
+  "fontWeight": 650,
+  "display": "block",
+  "overflowWrap": "anywhere"
 };
 
 const aiOfferButtonStyle: any = {
-  ...bauDocumentationButtonStyle,
-  background: "#b45309",
+  "background": "#9a3412",
+  "color": "white",
+  "borderRadius": "12px",
+  "padding": "16px 12px",
+  "minWidth": 0,
+  "textDecoration": "none",
+  "textAlign": "center",
+  "fontWeight": 650,
+  "display": "block",
+  "overflowWrap": "anywhere"
 };
 
 const googleIconStyle: any = {
-  fontSize: "40px",
-  marginBottom: "10px",
+  "fontSize": "25px",
+  "marginBottom": "7px"
 };
 
 const googleTitleStyle: any = {
-  fontSize: "22px",
-  marginBottom: "8px",
+  "fontSize": "16px",
+  "marginBottom": "4px"
 };
 
 const googleSmallTextStyle: any = {
-  fontSize: "15px",
-  opacity: 0.9,
+  "fontSize": "12px",
+  "opacity": 0.88
 };
 
 const topDividerStyle: any = {
@@ -1618,31 +1581,26 @@ const basicInfoStyle: any = {
 };
 
 const infoSectionStyle: any = {
-  background: "#111",
-  padding: "25px",
-  borderRadius: "20px",
-  marginBottom: "25px",
+  "background": "#111827",
+  "padding": "clamp(14px, 2vw, 22px)",
+  "borderRadius": "16px",
+  "marginBottom": "16px",
+  "border": "1px solid #253044"
 };
 
 const infoHeaderStyle: any = {
-  display: "flex",
-
-  justifyContent:
-    "space-between",
-
-  alignItems: "center",
-
-  gap: "15px",
-
-  flexWrap: "wrap",
-
-  marginBottom: "20px",
+  "display": "flex",
+  "justifyContent": "space-between",
+  "alignItems": "center",
+  "gap": "12px",
+  "flexWrap": "wrap",
+  "marginBottom": "12px"
 };
 
 const sectionTitleStyle: any = {
-  fontSize: "26px",
-  fontWeight: "bold",
-  marginBottom: "15px",
+  "fontSize": "19px",
+  "fontWeight": 700,
+  "margin": 0
 };
 
 const infoFormStyle: any = {
@@ -1782,13 +1740,11 @@ const emptyInfoStyle: any = {
 };
 
 const roomsBoxStyle: any = {
-  background: "#111",
-
-  padding: "25px",
-
-  borderRadius: "20px",
-
-  marginBottom: "25px",
+  "background": "#111827",
+  "padding": "clamp(14px, 2vw, 22px)",
+  "borderRadius": "16px",
+  "marginBottom": "16px",
+  "border": "1px solid #253044"
 };
 
 const roomListStyle: any = {
@@ -1800,100 +1756,64 @@ const roomListStyle: any = {
 };
 
 const roomBadgeStyle: any = {
-  background: "#1f2937",
-
-  color: "white",
-
-  padding: "14px 18px",
-
-  borderRadius: "12px",
-
-  textDecoration: "none",
-
-  fontWeight: "bold",
+  "background": "#1e293b",
+  "color": "#f8fafc",
+  "padding": "11px 16px",
+  "borderRadius": "10px",
+  "textDecoration": "none",
+  "fontWeight": 650,
+  "border": "1px solid #334155"
 };
 
 /* GRUPNA PRODUKTIVNOST */
 
 const groupProductivityButtonStyle: any = {
-  display: "flex",
-
-  justifyContent: "center",
-
-  alignItems: "center",
-
-  width: "100%",
-
-  boxSizing: "border-box",
-
-  padding: "24px",
-
-  marginBottom: "25px",
-
-  background: "#059669",
-
-  color: "white",
-
-  borderRadius: "16px",
-
-  fontSize: "22px",
-
-  fontWeight: "bold",
-
-  textDecoration: "none",
-
-  cursor: "pointer",
+  "display": "flex",
+  "justifyContent": "center",
+  "alignItems": "center",
+  "width": "100%",
+  "boxSizing": "border-box",
+  "padding": "15px",
+  "marginBottom": "16px",
+  "background": "#047857",
+  "color": "white",
+  "borderRadius": "12px",
+  "fontSize": "16px",
+  "fontWeight": 650,
+  "textDecoration": "none",
+  "cursor": "pointer"
 };
 
 const gridStyle: any = {
-  display: "grid",
-
-  gridTemplateColumns:
-    "repeat(auto-fit, minmax(260px, 1fr))",
-
-  gap: "20px",
-
-  marginBottom: "25px",
+  "display": "grid",
+  "gridTemplateColumns": "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+  "gap": "12px",
+  "marginBottom": "16px"
 };
 
 const buttonStyle: any = {
-  display: "flex",
-
-  justifyContent: "center",
-
-  alignItems: "center",
-
-  padding: "25px",
-
-  background: "#2563eb",
-
-  color: "white",
-
-  borderRadius: "16px",
-
-  fontSize: "20px",
-
-  fontWeight: "bold",
-
-  textDecoration: "none",
-
-  border: "none",
-
-  cursor: "pointer",
+  "display": "flex",
+  "justifyContent": "center",
+  "alignItems": "center",
+  "padding": "13px 18px",
+  "background": "#2563eb",
+  "color": "white",
+  "borderRadius": "10px",
+  "fontSize": "15px",
+  "fontWeight": 650,
+  "textDecoration": "none",
+  "border": "none",
+  "cursor": "pointer"
 };
 
 const actionBoxStyle: any = {
-  background: "#111",
-
-  padding: "25px",
-
-  borderRadius: "20px",
-
-  display: "flex",
-
-  gap: "20px",
-
-  flexWrap: "wrap",
+  "background": "#111827",
+  "padding": "16px",
+  "borderRadius": "14px",
+  "display": "flex",
+  "gap": "12px",
+  "flexWrap": "wrap",
+  "border": "1px solid #253044"
 };
 
 const archiveButtonStyle: any = {
