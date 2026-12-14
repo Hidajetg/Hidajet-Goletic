@@ -12,7 +12,14 @@ export async function GET(req:NextRequest){
  const {data:site,error}=await db.from("baustellen").select("id,status").eq("id",siteId).maybeSingle();
  if(error||!site||(!user.isAdmin&&site.status!=="Aktiv"))return reply({error:"forbidden"},403);
  const ctx=await planContext(siteId);if(roomId&&!ctx.rooms.some(r=>r.id===roomId))return reply({error:"room"},404);
- if(!user.isAdmin)return reply({locked:!!ctx.sourceId,rows:ctx.plans.filter(p=>p.roomId===roomId).map(({name,quantity,unit,kind,position,names})=>({name,quantity,unit,kind,position,names}))});
- const comparison=await comparePlan(siteId,ctx,roomId||undefined);return reply({locked:!!ctx.sourceId,sourceId:ctx.sourceId,...comparison});
+ // Radnici vide samo zbirnu kontrolu vlastite odabrane prostorije,
+ // bez identiteta drugih radnika i bez pojedinačnih zapisa.
+ const comparison=await comparePlan(siteId,ctx,roomId||undefined);
+ if(!user.isAdmin)return reply({
+  locked:!!ctx.sourceId,
+  rows:comparison.rows.map(({position,name,quantity,unit,kind,names,actual})=>({position,name,quantity,unit,kind,names,actual})),
+  unmatched:comparison.unmatched.map(({kind,name,quantity,unit})=>({kind,name,quantity,unit})),
+ });
+ return reply({locked:!!ctx.sourceId,sourceId:ctx.sourceId,...comparison});
  }catch(e){console.error("Read offer plan",e);return reply({error:"load"},503)}
 }
