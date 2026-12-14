@@ -3,6 +3,7 @@ import {getVerifiedAppUser} from "../../../lib/verified-dashboard-admin";
 import {supabaseAdmin as db} from "../../../lib/supabase-admin";
 import {normalizeUnit} from "../../../lib/offer-plan";
 import {planContext} from "../../../lib/offer-plan-server";
+import {allowedOfferSite} from "../../../lib/offer-plan-access";
 
 export const dynamic = "force-dynamic";
 const reply = (value:unknown,status=200) =>
@@ -30,6 +31,7 @@ export async function POST(req:NextRequest){
   }
   const {data:site,error:siteError}=await db.from("baustellen").select("id,status").eq("id",siteId).maybeSingle();
   if(siteError||!site||(!actor.isAdmin&&site.status!=="Aktiv"))return reply({error:"Gradilište nije dostupno."},403);
+  if(!await allowedOfferSite(siteId,actor))return reply({error:"Nemaš pristup unosima za ovo gradilište."},403);
   const ctx=await planContext(siteId);
   if(!ctx.sourceId||!ctx.rooms.some(r=>r.id===roomId))return reply({error:"Nema potvrđenog plana za prostoriju."},409);
   const candidates=ctx.plans.filter(p=>p.roomId===roomId&&p.kind===kind);
