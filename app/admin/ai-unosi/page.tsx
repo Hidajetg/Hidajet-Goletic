@@ -2,7 +2,7 @@
 import { capturePickedFile } from "../../lib/capture-picked-files";
 
 import Link from "next/link";
-import OfferMaterialPlan from "./OfferMaterialPlan";
+import {useRouter} from "next/navigation";
 import OfferPlanView from "../../components/OfferPlanView";
 import { useCallback, useEffect, useState } from "react";
 import { useNativeBack } from "../../lib/use-native-back";
@@ -13,6 +13,7 @@ type Entry = { id: string; baustelle_id: number; kind: "angebot"|"note"; status:
 const control: React.CSSProperties = { width:"100%",boxSizing:"border-box",background:"#1b1b1b",color:"white",border:"1px solid #555",borderRadius:9,padding:"11px 12px",fontSize:15 };
 const button: React.CSSProperties = { display:"inline-block",background:"#1c4567",color:"#fff",border:"1px solid #6b7280",borderRadius:9,padding:"10px 13px",fontWeight:700,cursor:"pointer",textDecoration:"none" };
 export default function AdminAiEntries() {
+  const router=useRouter();
   const [sites,setSites]=useState<Site[]>([]);
   const [entries,setEntries]=useState<Entry[]>([]);
   const [siteId,setSiteId]=useState("");
@@ -77,6 +78,10 @@ export default function AdminAiEntries() {
       setTitle("");setSourceText("");setOfferText("");setOfferFile(null);
       const fileInput = document.querySelector<HTMLInputElement>('[data-native-back-managed] input[type="file"]');
       if (fileInput) fileInput.value = "";
+      if(kind==="angebot"&&data?.created?.id){
+        router.push("/admin/ai-unosi/"+encodeURIComponent(String(data.created.id))+"/raspored");
+        return;
+      }
       setMessage("AI unos spremljen kao nacrt. Nije objavljen radnicima.");
       await reload();
     }catch(e){setError(e instanceof Error?e.message:"Greška");}
@@ -125,7 +130,7 @@ export default function AdminAiEntries() {
         <label>{kind==="angebot"?"AI nacrt / pregled ponude (možeš urediti prije spremanja)":"Opis / Materijal / Radni koraci"}
           <textarea required maxLength={12000} rows={7} value={sourceText} onChange={e=>setSourceText(e.target.value)} style={{...control,marginTop:7,resize:"vertical"}} placeholder="Unesi potrebne materijale, korake rada i napomene…"/>
         </label>
-        <button disabled={busy} type="submit" style={{...button,background:"#b45309",opacity:busy?.6:1}}>{busy?"Spremam…":"Spremi nacrt"}</button>
+        <button disabled={busy} type="submit" style={{...button,background:"#b45309",opacity:busy?.6:1}}>{busy?"Spremam…":kind==="angebot"?"Spremi ponudu i rasporedi pozicije":"Spremi nacrt"}</button>
         {message&&<p role="status" style={{color:"#86efac",margin:0}}>{message}</p>}
         {error&&<p role="alert" style={{color:"#fca5a5",margin:0}}>{error}</p>}
       </form>
@@ -134,8 +139,11 @@ export default function AdminAiEntries() {
         {entries.filter(e=>!siteId||e.baustelle_id===Number(siteId)).length===0?<p style={{color:"#aaa"}}>Još nema unosa za odabrano gradilište.</p>:entries.filter(e=>!siteId||e.baustelle_id===Number(siteId)).map(e=><article key={e.id} style={{borderTop:"1px solid #333",padding:"12px 0"}}>
           <strong>{sites.find(s=>s.id===e.baustelle_id)?.naziv||"Baustelle"} · {e.title}</strong>
           <small style={{display:"block",color:"#aaa"}}>{e.kind} · {e.status} · {e.created_by} · {new Date(e.created_at).toLocaleDateString("de-AT")}</small>
-          {e.kind==="angebot"&&<><OfferMaterialPlan entryId={e.id}/><details style={{marginTop:10}}><summary>Uporedi ponudu sa stvarnim unosima</summary><OfferPlanView siteId={String(e.baustelle_id)}/></details></>}
-          <p style={{whiteSpace:"pre-wrap",marginBottom:0}}>{e.source_text}</p>
+          {e.kind==="angebot"&&<div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",margin:"12px 0"}}>
+            <Link href={"/admin/ai-unosi/"+encodeURIComponent(e.id)+"/raspored"} style={{...button,background:"#1d4ed8"}}>Otvori raspored pozicija i prostorija</Link>
+            <details style={{flex:"1 1 200px"}}><summary style={{cursor:"pointer"}}>Uporedi ponudu sa stvarnim unosima</summary><OfferPlanView siteId={String(e.baustelle_id)}/></details>
+           </div>}
+          {e.kind==="angebot"?<details><summary style={{cursor:"pointer",color:"#93c5fd"}}>Prikaži tekst ponude</summary><p style={{whiteSpace:"pre-wrap",marginBottom:0}}>{e.source_text}</p></details>:<p style={{whiteSpace:"pre-wrap",marginBottom:0}}>{e.source_text}</p>}
         </article>)}
       </section>
     </div>
