@@ -17,6 +17,10 @@ const dictionary:Record<string,Record<string,string>>={
 const field:CSSProperties={width:"100%",boxSizing:"border-box",minHeight:45,padding:"11px 12px",fontSize:16,borderRadius:9,background:"#101827",color:"#f8fafc",border:"1px solid #475569"};
 const button:CSSProperties={padding:"11px 15px",minHeight:44,borderRadius:9,border:"1px solid #475569",background:"#1e293b",color:"#fff",fontWeight:600,cursor:"pointer"};
 function viennaToday(){return new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());}
+function defaultReminderDate(){
+ const time=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Vienna",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date());
+ return time>="07:00"?new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(Date.now()+86400000)):viennaToday();
+}
 function localReminderTime(date:string|null){if(!date)return{date:"",time:"07:00"};
  const format=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
  const parts=Object.fromEntries(format.formatToParts(new Date(date)).map(p=>[p.type,p.value]));
@@ -26,7 +30,7 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
  const [lang,setLang]=useState("ba"),[scope,setScope]=useState<Scope>(fixedSiteId?"site":"private");
  const [sites,setSites]=useState<Site[]>([]),[siteId,setSiteId]=useState(fixedSiteId||"");
  const [notes,setNotes]=useState<Note[]>([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
- const [title,setTitle]=useState(""),[body,setBody]=useState(""),[remind,setRemind]=useState(false),[reminderDate,setReminderDate]=useState(viennaToday()),[reminderTime,setReminderTime]=useState("07:00");
+ const [title,setTitle]=useState(""),[body,setBody]=useState(""),[remind,setRemind]=useState(false),[reminderDate,setReminderDate]=useState(defaultReminderDate()),[reminderTime,setReminderTime]=useState("07:00");
  const [photos,setPhotos]=useState<File[]>([]),[audio,setAudio]=useState<File|null>(null),[recording,setRecording]=useState(false);
  const [editId,setEditId]=useState<number|null>(null),[showForm,setShowForm]=useState(!compact);
  const [pushEnabled,setPushEnabled]=useState(false),[pushBusy,setPushBusy]=useState(false),[pushError,setPushError]=useState("");
@@ -83,9 +87,10 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
   finally{setLoading(false);}
  },[scope,siteId]);
  useEffect(()=>{void load();},[load]);
+ useEffect(()=>{if(scope!=="site")return;const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void load();},45000);return()=>window.clearInterval(timer);},[scope,load]);
  useEffect(()=>()=>{try{recorder.current?.stop()}catch{}stream.current?.getTracks().forEach(x=>x.stop())},[]);
  function reset(){
-  setEditId(null);setTitle("");setBody("");setRemind(false);setReminderDate(viennaToday());setReminderTime("07:00");setPhotos([]);setAudio(null);setMessage("");setError("");
+  setEditId(null);setTitle("");setBody("");setRemind(false);setReminderDate(defaultReminderDate());setReminderTime("07:00");setPhotos([]);setAudio(null);setMessage("");setError("");
   if(!fixedSiteId&&scope==="private")setSiteId("");
  }
  async function startRecording(){
@@ -150,7 +155,7 @@ export default function NotesWorkspace({fixedSiteId,compact=false}:Props){
  function edit(note:Note){
   setEditId(note.id);setScope(note.scope);setSiteId(note.baustelle_id?String(note.baustelle_id):fixedSiteId||"");
   setTitle(note.title);setBody(note.body);setRemind(!!note.remind_at);
-  const local=localReminderTime(note.remind_at);setReminderDate(local.date||viennaToday());setReminderTime(local.time);
+  const local=localReminderTime(note.remind_at);setReminderDate(local.date||defaultReminderDate());setReminderTime(local.time);
   setPhotos([]);setAudio(null);setShowForm(true);setError("");setMessage("");
  }
  async function change(id:number,action:"ack"|"complete",done=true){
