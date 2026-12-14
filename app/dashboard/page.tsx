@@ -5,7 +5,7 @@ import { infoMessageText } from "../lib/admin-hours-alert-text";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../lib/supabase";
-import { type AppLanguage, saveAppLanguage } from "../lib/language";
+import { type AppLanguage, saveAppLanguage, readAppLanguage } from "../lib/language";
 import "./original-dashboard.css";
 import AdminDashboardExtras from "./AdminDashboardExtras";
 import WorkerDashboardSchedule from "./WorkerDashboardSchedule";
@@ -251,7 +251,7 @@ export default function DashboardPage() {
   const t = translations[lang] || translations.ba;
 
   useEffect(() => {
-    const savedLang = localStorage.getItem("lang") || "ba";
+    const savedLang = readAppLanguage("ba");
     setLang(savedLang);
 
     initializeDashboard();
