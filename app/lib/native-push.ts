@@ -2,7 +2,7 @@ import { createHash, createPrivateKey, createSign } from "node:crypto";
 import { supabaseAdmin } from "./supabase-admin";
 
 type Credentials = { project_id: string; client_email: string; private_key: string };
-type Kind = "chat" | "call";
+type Kind = "chat" | "call" | "reminder";
 let cached: { token: string; expires: number } | null = null;
 
 function credentials(): Credentials | null {
@@ -52,30 +52,34 @@ async function accessToken(c: Credentials) {
 }
 
 /** Receives only server-authorized recipients; no message contents or employee names leave the server. */
-export async function notifyNativeWorkers(ids: string[], kind: Kind, category: "chat"|"arbeitsinfo" = "chat") {
+export async function notifyNativeWorkers(ids: string[], kind: Kind, category: "chat"|"arbeitsinfo"|"notes" = "chat"): Promise<number> {
   const config = credentials();
-  if (!config || !ids.length) return;
+  if (!config || !ids.length) return 0;
   try {
     const {data:workers,error:workerError}=await supabaseAdmin.from("workers")
       .select("id").eq("active",true).in("id",ids);
     if (workerError) throw workerError;
     const active = (workers??[]).map(w=>String(w.id));
-    if (!active.length) return;
+    if (!active.length) return 0;
     const {data,error}=await supabaseAdmin.from("solstone_native_push_devices")
       .select("token,binding").in("worker_id",active)
       .gt("expires_at",new Date().toISOString()).limit(200);
     if (error) throw error;
-    if (!data?.length) return;
+    if (!data?.length) return 0;
     const bearer=await accessToken(config);
     const expires=String(Date.now()+(kind==="call"?25000:120000));
+    let sent=0;
     for(let i=0;i<data.length;i+=20) {
       await Promise.allSettled(data.slice(i,i+20).map(async d=>{
         const r=await fetch("https://fcm.googleapis.com/v1/projects/"+config.project_id+"/messages:send",{
           method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+bearer},
-          body:JSON.stringify({message:{token:d.token,data:{kind,category,binding:d.binding,expires},
-            android:{priority:"HIGH",ttl:kind==="call"?"25s":"120s"}}}),
+          body:JSON.stringify({message:{token:d.token,data:{kind,category,binding:d.binding,expires,
+             ...(kind==="reminder"?{route:"/private-notes"}:{})},
+            ...(kind==="reminder"?{notification:{title:"Solstone",body:"Podsjetnik / Erinnerung"}}:{}),
+            android:{priority:"HIGH",ttl:kind==="call"?"25s":kind==="reminder"?"3600s":"120s"}}}),
           signal:AbortSignal.timeout(5000),redirect:"error",
         });
+        if (r.ok) {sent++;return;}
         if (!r.ok) {
           const e=await r.json().catch(()=>null);
           if (r.status===404 && e?.error?.details?.some((x:{errorCode?:string})=>x.errorCode==="UNREGISTERED")) {
@@ -84,5 +88,6 @@ export async function notifyNativeWorkers(ids: string[], kind: Kind, category: "
         }
       }));
     }
-  } catch { console.error("Solstone native push dispatch unavailable"); }
+    return sent;
+  } catch { console.error("Solstone native push dispatch unavailable"); return 0; }
 }
