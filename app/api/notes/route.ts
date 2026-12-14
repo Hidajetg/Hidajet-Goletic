@@ -27,25 +27,32 @@ function viennaReminder(date:unknown,time:unknown):string|null{
  return result.toISOString();
 }
 async function permission(siteId:number,user:{id:string;name:string;isAdmin:boolean}){
- return await allowedOfferSite(siteId,user);
+ const {data:site,error}=await db.from("baustellen").select("id,status").eq("id",siteId).maybeSingle();
+ if(error)throw error;
+ // Site notes are a shared checklist for all logged-in active workers.
+ return !!site&&(user.isAdmin||site.status==="Aktiv");
 }
 async function sites(user:{id:string;name:string;isAdmin:boolean}){
- if(user.isAdmin){
-  const res=await db.from("baustellen").select("id,naziv,status").order("naziv").limit(500);
-  if(res.error)throw res.error;
-  return res.data||[];
- }
- const [calendar,hours,hoursByName]=await Promise.all([
-  db.from("work_calendar").select("baustelle_id").ilike("worker_name",user.name).limit(3000),
-  db.from("baustelle_hours").select("baustelle_id").eq("worker_id",user.id).limit(3000),
-  db.from("baustelle_hours").select("baustelle_id").ilike("radnik",user.name).limit(3000),
- ]);
- if(calendar.error||hours.error||hoursByName.error)throw calendar.error||hours.error||hoursByName.error;
- const ids=[...new Set([...(calendar.data||[]),...(hours.data||[]),...(hoursByName.data||[])].map(r=>Number(r.baustelle_id)).filter(n=>Number.isSafeInteger(n)&&n>0))];
- if(!ids.length)return[];
- const response=await db.from("baustellen").select("id,naziv,status").in("id",ids.slice(0,500)).order("naziv");
+ const response=await db.from("baustellen").select("id,naziv,status").eq("status","Aktiv").limit(500);
  if(response.error)throw response.error;
- return response.data||[];
+ const active=response.data||[];
+ if(!active.length)return [];
+ const ids=active.map(s=>s.id);
+ const [hours,notes,calendar]=await Promise.all([
+  db.from("baustelle_hours").select("baustelle_id,worker_id,radnik,datum").in("baustelle_id",ids).gte("datum",new Date(Date.now()-120*86400000).toISOString().slice(0,10)).limit(5000),
+  db.from("solstone_user_notes").select("baustelle_id,worker_id,created_at").in("baustelle_id",ids).gte("created_at",new Date(Date.now()-120*86400000).toISOString()).limit(5000),
+  db.from("work_calendar").select("baustelle_id,worker_name,datum").in("baustelle_id",ids).gte("datum",new Date(Date.now()-120*86400000).toISOString().slice(0,10)).limit(5000),
+ ]);
+ if(hours.error||notes.error||calendar.error)throw hours.error||notes.error||calendar.error;
+ const rank=new Map<number,number>();
+ const add=(id:number,points:number)=>rank.set(id,(rank.get(id)||0)+points);
+ const named=user.name.trim().toLocaleLowerCase("de-AT");
+ for(const h of hours.data||[]){
+  if(String(h.worker_id)===user.id||String(h.radnik||"").trim().toLocaleLowerCase("de-AT")===named)add(Number(h.baustelle_id),5);
+ }
+ for(const n of notes.data||[])if(String(n.worker_id)===user.id)add(Number(n.baustelle_id),2);
+ for(const c of calendar.data||[])if(String(c.worker_name||"").trim().toLocaleLowerCase("de-AT")===named)add(Number(c.baustelle_id),3);
+ return active.sort((a,b)=>(rank.get(Number(b.id))||0)-(rank.get(Number(a.id))||0)||String(a.naziv).localeCompare(String(b.naziv),"de-AT"));
 }
 async function present(note:any){
  const paths=Array.isArray(note.image_paths)?note.image_paths:[];
@@ -68,7 +75,14 @@ export async function GET(req:NextRequest){
   let query=db.from("solstone_user_notes").select("*").eq("scope",scope).order("created_at",{ascending:false}).limit(150);
   query=scope==="private"?query.eq("worker_id",Number(user.id)):query.eq("baustelle_id",siteId);
   const {data,error}=await query;if(error)throw error;
-  return reply({notes:await Promise.all((data||[]).map(present))});
+  const notes=await Promise.all((data||[]).map(present));
+  if(scope==="site"&&notes.length){
+   const workerIds=[...new Set((data||[]).map(n=>Number(n.worker_id)))];
+   const users=await db.from("workers").select("id,name").in("id",workerIds);
+   const names=new Map((users.data||[]).map(w=>[Number(w.id),String(w.name)]));
+   return reply({notes:notes.map(n=>({...n,author:names.get(Number(n.worker_id))||""}))});
+  }
+  return reply({notes});
  }catch(e){console.error("Notes read",e);return reply({error:"Napomene nisu dostupne."},503);}
 }
 export async function POST(req:NextRequest){
