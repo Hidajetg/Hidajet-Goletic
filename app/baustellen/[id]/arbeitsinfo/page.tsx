@@ -7,6 +7,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { useNativeBack } from "../../../lib/use-native-back";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
+import NotesWorkspace from "../../../components/NotesWorkspace";
 
 const attachmentUi = {
   de: { choose: "Dateien auswählen", selected: "Ausgewählt", save: "Dateien speichern", saving: "Dateien werden hochgeladen", clear: "Auswahl leeren", saved: "Dateien gespeichert", unsupported: "Nicht unterstütztes Dateiformat", empty: "Leere Datei" },
@@ -2030,56 +2031,23 @@ export default function ArbeitsinfoPage() {
         )}
       </div>
         ) },
-        { key: "notes", populated: notes.length > 0, node: (
-      <div style={sectionStyle}>
+        { key: "notes", populated: true, node: (
+      <div style={{...sectionStyle,padding:"clamp(12px,3vw,24px)"}}>
         <div style={sectionHeaderStyle}>
           <h2 style={sectionTitleStyle}>💡 {t.notes}</h2>
-
-          {isAdmin && (
-            <button
-              onClick={() => setShowNoteForm(!showNoteForm)}
-              style={buttonStyle}
-            >
-              {showNoteForm ? t.close : t.addNote}
-            </button>
-          )}
         </div>
-
-        {showNoteForm && isAdmin && (
-          <div style={formStyle}>
-            <textarea
-              value={noteText}
-              onChange={(e) => setNoteText(e.target.value)}
-              placeholder={t.noteText}
-              style={textareaStyle}
-            />
-
-            <button onClick={saveNote} style={saveButtonStyle}>
-              {t.saveNote}
-            </button>
-          </div>
-        )}
-
-        {notes.length === 0 ? (
-          <p style={emptyStyle}>{t.noNotes}</p>
-        ) : (
+        <NotesWorkspace fixedSiteId={baustelleId} compact/>
+        {notes.length>0&&<details style={{marginTop:16,borderTop:"1px solid #334155",paddingTop:12}}>
+          <summary style={{cursor:"pointer",color:"#93c5fd"}}>
+            {lang==="de"?"Ältere Hinweise":lang==="ba"?"Ranije napomene":lang==="cz"?"Starší poznámky":lang==="uz"?"Eski eslatmalar":"Earlier notes"} ({notes.length})
+          </summary>
           <div style={listStyle}>
-            {notes.map((note) => (
-              <div key={note.id} style={cardStyle}>
-                <p style={textBlockStyle}>{note.opis}</p>
-
-                {isAdmin && (
-                  <button
-                    onClick={() => deleteNote(note.id)}
-                    style={deleteButtonStyle}
-                  >
-                    {t.delete}
-                  </button>
-                )}
-              </div>
-            ))}
+            {notes.map(note=><div key={note.id} style={cardStyle}>
+              <p style={textBlockStyle}>{note.opis}</p>
+              {isAdmin&&<button onClick={()=>deleteNote(note.id)} style={deleteButtonStyle}>{t.delete}</button>}
+            </div>)}
           </div>
-        )}
+        </details>}
       </div>
         ) },
       ]
