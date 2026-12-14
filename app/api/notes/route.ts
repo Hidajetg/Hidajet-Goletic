@@ -48,10 +48,18 @@ async function sites(user:{id:string;name:string;isAdmin:boolean}){
  const add=(id:number,points:number)=>rank.set(id,(rank.get(id)||0)+points);
  const named=user.name.trim().toLocaleLowerCase("de-AT");
  for(const h of hours.data||[]){
-  if(String(h.worker_id)===user.id||String(h.radnik||"").trim().toLocaleLowerCase("de-AT")===named)add(Number(h.baustelle_id),5);
+  const id=Number(h.baustelle_id);
+  add(id,1); // Overall use of active sites
+  if(String(h.worker_id)===user.id||String(h.radnik||"").trim().toLocaleLowerCase("de-AT")===named)add(id,5);
  }
- for(const n of notes.data||[])if(String(n.worker_id)===user.id)add(Number(n.baustelle_id),2);
- for(const c of calendar.data||[])if(String(c.worker_name||"").trim().toLocaleLowerCase("de-AT")===named)add(Number(c.baustelle_id),3);
+ for(const n of notes.data||[]){
+  const id=Number(n.baustelle_id);
+  add(id,1);if(String(n.worker_id)===user.id)add(id,2);
+ }
+ for(const c of calendar.data||[]){
+  const id=Number(c.baustelle_id);
+  add(id,1);if(String(c.worker_name||"").trim().toLocaleLowerCase("de-AT")===named)add(id,3);
+ }
  return active.sort((a,b)=>(rank.get(Number(b.id))||0)-(rank.get(Number(a.id))||0)||String(a.naziv).localeCompare(String(b.naziv),"de-AT"));
 }
 async function present(note:any){
