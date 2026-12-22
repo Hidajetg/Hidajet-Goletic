@@ -1144,12 +1144,23 @@ export default function PregledSatiPage() {
     }).sort((a,b)=>String(a.datum).localeCompare(String(b.datum)) || String(a.radnik).localeCompare(String(b.radnik)));
   }
 
-  function downloadPDF() {
+  async function downloadPDF() {
     if (!isAdmin && selectedWorker !== workerName) {
       alert(t.workerOwnOnly);
       return;
     }
 
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) { alert("PDF-Fenster konnte nicht geöffnet werden."); return; }
+    let assignments: any[] = [];
+    if (isAdmin) {
+      try {
+        const res = await fetch("/api/admin/worker-assignments", {cache:"no-store",credentials:"include"});
+        if (!res.ok) throw new Error("assignment lookup failed");
+        const result = await res.json();
+        assignments = Array.isArray(result.assignments) ? result.assignments : [];
+      } catch { printWindow.close(); alert("ZKO4-/AMS-Daten konnten nicht geladen werden. Bitte erneut versuchen."); return; }
+    }
     const logoTopUrl = new URL("/brand/stone-boutique.svg",window.location.origin).href;
     const sideImageUrl = getStoragePublicUrl(PDF_SIDE_IMAGE);
     const mountainBgUrl = getStoragePublicUrl(PDF_MOUNTAIN_BG);
@@ -1159,6 +1170,19 @@ export default function PregledSatiPage() {
 
     const monthLabel = germanMonthNames[month - 1];
     const pdfRows = buildPdfRows();
+    const reportStart = `${year}-${String(month).padStart(2,"0")}-01`;
+    const reportEnd = getNextMonthDate(year,month);
+    const assignmentRows = assignments.filter(a => a.zko_start < reportEnd && a.zko_end >= reportStart && (selectedWorker === "ALL" ? pdfRows.some(row => namesBelongToSameWorker(row.radnik,a.workers?.name || a.legal_name)) : namesBelongToSameWorker(selectedWorker || workerName,a.workers?.name || a.legal_name)));
+    const assignmentHtml = assignmentRows.map(a => `<div class="summary-box" style="margin-bottom:6px;break-inside:avoid;font-size:9px;line-height:1.5">
+      <strong>Grenzüberschreitende Arbeitskräfteüberlassung (ZKO4) – ${safeText(a.legal_name)}</strong><br>
+      Überlasser: ${safeText(a.employer)} · ${safeText(a.employer_address)}<br>
+      Beschäftiger: ${safeText(a.host_company)} · ${safeText(a.host_address)}<br>
+      Tätigkeit: ${safeText(a.occupation)}<br>
+      ZKO4: ${safeText(a.zko_reference)} · ${safeText(formatDate(a.zko_start))} – ${safeText(formatDate(a.zko_end))}<br>
+      AMS (ABB-Nr.): ${safeText(a.ams_reference)} · ${safeText(formatDate(a.ams_start))} – ${safeText(formatDate(a.ams_end))}<br>
+      Normalarbeitszeit laut ZKO4: ${safeText(String(a.planned_start).slice(0,5))} – ${safeText(String(a.planned_end).slice(0,5))}, ${safeText(a.planned_hours)} h täglich; geplante Pause: 60 Min. Ist-Zeiten siehe Tabelle.<br>
+      ${a.ams_start > a.zko_start ? "Hinweis: Der gemeldete Beginn liegt vor dem Beginn der vorliegenden AMS-Bestätigung; Zeitraum gesondert prüfen." : ""}
+    </div>`).join("");
     const formatHours = (hours:number) => hours.toLocaleString("de-AT",{minimumFractionDigits:2,maximumFractionDigits:2})+" h";
     const categories = [["RAD","Arbeitsstunden"],["GODISNJI","Urlaub"],["BOLOVANJE","Krankenstand"],["PRAZNIK","Gesetzliche Feiertage"]];
     const summaryHtml = categories.map(([kind,label]) => {
@@ -1585,6 +1609,7 @@ export default function PregledSatiPage() {
                 </div>
               </div>
 
+              ${assignmentHtml}
               <div class="table-header">
                 <h2>Detailübersicht Arbeitszeiten</h2>
                 <div class="period">${safeText(workerLabel)} · ${safeText(
@@ -1677,12 +1702,6 @@ export default function PregledSatiPage() {
       </html>
     `;
 
-    const printWindow = window.open("", "_blank");
-
-    if (!printWindow) {
-      alert("Browser je blokirao otvaranje PDF prozora.");
-      return;
-    }
 
     printWindow.document.open();
     printWindow.document.write(html);
