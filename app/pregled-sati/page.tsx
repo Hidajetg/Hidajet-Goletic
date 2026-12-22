@@ -1173,6 +1173,15 @@ export default function PregledSatiPage() {
     const reportStart = `${year}-${String(month).padStart(2,"0")}-01`;
     const reportEnd = getNextMonthDate(year,month);
     const assignmentRows = assignments.filter(a => a.zko_start < reportEnd && a.zko_end >= reportStart && (selectedWorker === "ALL" ? pdfRows.some(row => namesBelongToSameWorker(row.radnik,a.workers?.name || a.legal_name)) : namesBelongToSameWorker(selectedWorker || workerName,a.workers?.name || a.legal_name)));
+    const euro = (value:number) => value.toLocaleString("de-AT",{style:"currency",currency:"EUR"});
+    const grossHtml = assignmentRows.map(a => {
+      const rate = Number(a.gross_hourly_rate);
+      const matching = pdfRows.filter(row => row.kind === "RAD" && row.datum >= a.zko_start && row.datum <= a.zko_end && namesBelongToSameWorker(row.radnik,a.workers?.name || a.legal_name));
+      const hours = matching.reduce((sum,row)=>sum+row.hours,0);
+      const minutes = Math.round(hours*60);
+      const gross = Math.round(minutes*Math.round(rate*100)/60)/100;
+      return `<tr><td>${safeText(a.legal_name)}</td><td>${hours.toLocaleString("de-AT",{minimumFractionDigits:2,maximumFractionDigits:2})} h</td><td>${rate>0?euro(rate):"Nicht hinterlegt"}</td><td>${rate>0?euro(gross):"Nicht berechnet"}${matching.some(row=>row.conflict)?" *":""}</td></tr>`;
+    }).join("");
     const assignmentHtml = assignmentRows.map(a => `<div class="summary-box" style="margin-bottom:6px;break-inside:avoid;font-size:9px;line-height:1.5">
       <strong>Grenzüberschreitende Arbeitskräfteüberlassung (ZKO4) – ${safeText(a.legal_name)}</strong><br>
       Überlasser: ${safeText(a.employer)} · ${safeText(a.employer_address)}<br>
@@ -1180,6 +1189,7 @@ export default function PregledSatiPage() {
       Tätigkeit: ${safeText(a.occupation)}<br>
       ZKO4: ${safeText(a.zko_reference)} · ${safeText(formatDate(a.zko_start))} – ${safeText(formatDate(a.zko_end))}<br>
       AMS (ABB-Nr.): ${safeText(a.ams_reference)} · ${safeText(formatDate(a.ams_start))} – ${safeText(formatDate(a.ams_end))}<br>
+      Bruttostundenlohn laut ZKO4: ${Number(a.gross_hourly_rate)>0?euro(Number(a.gross_hourly_rate)):"Nicht hinterlegt"}<br>
       Normalarbeitszeit laut ZKO4: ${safeText(String(a.planned_start).slice(0,5))} – ${safeText(String(a.planned_end).slice(0,5))}, ${safeText(a.planned_hours)} h täglich; geplante Pause: 60 Min. Ist-Zeiten siehe Tabelle.<br>
       ${a.ams_start > a.zko_start ? "Hinweis: Der gemeldete Beginn liegt vor dem Beginn der vorliegenden AMS-Bestätigung; Zeitraum gesondert prüfen." : ""}
     </div>`).join("");
@@ -1645,6 +1655,7 @@ export default function PregledSatiPage() {
               </div>
               <div class="table-header"><h2>Wochenübersicht – Arbeitsstunden im Berichtsmonat</h2></div>
               <table><thead><tr><th>Woche ab Montag</th><th>Mitarbeiter</th><th>Ist-Arbeitszeit</th></tr></thead><tbody>${weeklyHtml || '<tr><td colspan="3">Keine Arbeitsstunden</td></tr>'}</tbody></table>
+              ${grossHtml ? `<div class="table-header"><h2>Brutto-Grundlohn – ZKO4</h2></div><table><thead><tr><th>Mitarbeiter</th><th>Ist-Arbeitsstunden im ZKO4-Zeitraum</th><th>Brutto / Stunde</th><th>Brutto-Grundlohn</th></tr></thead><tbody>${grossHtml}</tbody></table><p style="font-size:8px">Rechnerischer Grundlohn aus erfasster Arbeitszeit × Bruttostundenlohn. Ohne Zuschläge, Urlaub, Feiertagsentgelt, Krankenentgelt und Abzüge; keine vollständige Lohnabrechnung. AMS-Gültigkeit gesondert beachten.</p>` : ""}
               <div class="table-header"><h2>Aufwandsentschädigungen – gesonderte Abrechnung</h2></div>
               <p style="font-size:8px">Nicht Bestandteil der Arbeitszeit. Beträge und steuerliche Behandlung sind gesondert anhand der Belege zu prüfen.</p>
               <p style="font-size:8px">Erstellt am: ${safeText(new Date().toLocaleDateString("de-AT",{timeZone:"Europe/Vienna"}))}</p>
