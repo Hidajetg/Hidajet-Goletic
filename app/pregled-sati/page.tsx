@@ -1365,7 +1365,7 @@ export default function PregledSatiPage() {
 
             .summary-grid {
               display: grid;
-              grid-template-columns: repeat(5, 1fr);
+              grid-template-columns: repeat(3, 1fr);
               gap: 5px;
               margin-bottom: 7px;
             }
@@ -1546,18 +1546,6 @@ export default function PregledSatiPage() {
                 <div class="summary-box">
                   <div class="summary-label">Fond Arbeitszeiten</div>
                   <div class="summary-value">${normaSati.toFixed(1)} h</div>
-                </div>
-
-                <div class="summary-box">
-                  <div class="summary-label">Geleistete Stunden</div>
-                  <div class="summary-value">${ukupnoSati.toFixed(1)} h</div>
-                </div>
-
-                <div class="summary-box">
-                  <div class="summary-label">Differenz</div>
-                  <div class="summary-value ${
-                    saldo >= 0 ? "positive" : "negative"
-                  }">${saldo >= 0 ? "+" : ""}${saldo.toFixed(1)} h</div>
                 </div>
               </div>
 
