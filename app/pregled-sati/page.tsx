@@ -17,6 +17,11 @@ function cleanWorkerName(value: any) {
   return String(value ?? "").trim();
 }
 
+function reportWorkerName(value: any) {
+  const name = cleanWorkerName(value);
+  return /^ramiz(?:\s+suv[ao]nkulov)?$/i.test(name) ? "Ramiz Suvonkulov" : name;
+}
+
 function workerNameKey(value: any) {
   return cleanWorkerName(value).toLowerCase();
 }
@@ -42,6 +47,7 @@ function namesBelongToSameWorker(currentName: string, historicalName: string) {
 
   if (!currentKey || !historicalKey) return false;
   if (currentKey === historicalKey) return true;
+  if (reportWorkerName(currentName).toLowerCase() === reportWorkerName(historicalName).toLowerCase()) return true;
 
   const currentTokens = currentKey.split(/\s+/).filter(Boolean);
 
@@ -1089,13 +1095,13 @@ export default function PregledSatiPage() {
     const grouped: Record<string, any[]> = {};
     for (const u of unosi) {
       const name = String(u.radnik || "").trim();
-      const workerKey = name.toLowerCase() === "ramiz" ? "ramiz suvankulov" : name.toLowerCase();
+      const workerKey = reportWorkerName(name).toLowerCase();
       const key = u.datum + "__" + workerKey;
       (grouped[key] ||= []).push(u);
     }
     return Object.values(grouped).map((items) => {
       const first = items[0];
-      const radnik = String(first.radnik || "").toLowerCase() === "ramiz" ? "Ramiz Suvankulov" : first.radnik;
+      const radnik = reportWorkerName(first.radnik);
       const locations = Array.from(new Set(items.map(getLocationText).filter(x => x !== "-")));
       const holiday = publicHoliday(first.datum);
       const hasWork = items.some(u => !u.tip_unosa || u.tip_unosa === "RAD");
@@ -1149,7 +1155,7 @@ export default function PregledSatiPage() {
     const mountainBgUrl = getStoragePublicUrl(PDF_MOUNTAIN_BG);
 
     const workerLabel =
-      selectedWorker === "ALL" ? "Alle Mitarbeiter" : selectedWorker || workerName;
+      selectedWorker === "ALL" ? "Alle Mitarbeiter" : reportWorkerName(selectedWorker || workerName);
 
     const monthLabel = germanMonthNames[month - 1];
     const pdfRows = buildPdfRows();
@@ -1160,6 +1166,14 @@ export default function PregledSatiPage() {
       return `<div class="summary-box"><div class="summary-label">${label}</div><div class="summary-value">${kind==="RAD"?"":rows.length+" Tage · "}${formatHours(rows.reduce((sum,row)=>sum+row.hours,0))}</div></div>`;
     }).join("");
 
+    const weekly = new Map<string, number>();
+    for (const row of pdfRows.filter(row => row.kind === "RAD")) {
+      const d = new Date(row.datum + "T12:00:00Z");
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay()+6)%7));
+      const key = d.toISOString().slice(0,10) + " | " + row.radnik;
+      weekly.set(key,(weekly.get(key)||0)+row.hours);
+    }
+    const weeklyHtml = Array.from(weekly).sort(([a],[b])=>a.localeCompare(b)).map(([key,hours])=>{const [start,name]=key.split(" | ");return `<tr><td>${safeText(formatDate(start))}</td><td>${safeText(name)}</td><td>${formatHours(hours)}</td></tr>`;}).join("");
     const rowsHtml = pdfRows
       .map((u: any) => {
         const locationText =
@@ -1585,9 +1599,9 @@ export default function PregledSatiPage() {
                     <th style="width: 13%;">Wochentag</th>
                     <th style="width: 14%;">Mitarbeiter</th>
                     <th style="width: 12%;">Arbeitsbeginn</th>
-                    <th style="width: 10%;">Pausenzeit</th>
+                    <th style="width: 10%;">Ist-Pause (h)</th>
                     <th style="width: 12%;">Arbeitsende</th>
-                    <th style="width: 12%;">Arbeitsdauer</th>
+                    <th style="width: 12%;">Ist-Arbeitszeit</th>
                     <th style="width: 15%;">Arbeitsort / Abwesenheit</th>
                   </tr>
                 </thead>
@@ -1604,6 +1618,12 @@ export default function PregledSatiPage() {
               <div class="summary-grid" style="grid-template-columns:repeat(4,1fr)">
                 ${summaryHtml}
               </div>
+              <div class="table-header"><h2>Wochenübersicht – Arbeitsstunden im Berichtsmonat</h2></div>
+              <table><thead><tr><th>Woche ab Montag</th><th>Mitarbeiter</th><th>Ist-Arbeitszeit</th></tr></thead><tbody>${weeklyHtml || '<tr><td colspan="3">Keine Arbeitsstunden</td></tr>'}</tbody></table>
+              <div class="table-header"><h2>Aufwandsentschädigungen – gesonderte Abrechnung</h2></div>
+              <p style="font-size:8px">Nicht Bestandteil der Arbeitszeit. Beträge und steuerliche Behandlung sind gesondert anhand der Belege zu prüfen.</p>
+              <p style="font-size:8px">Erstellt am: ${safeText(new Date().toLocaleDateString("de-AT",{timeZone:"Europe/Vienna"}))}</p>
+              <div style="display:flex;gap:24px;margin-top:18px;font-size:8px;break-inside:avoid"><div style="flex:1;border-top:1px solid #333;padding-top:4px">Unterschrift Mitarbeiter</div><div style="flex:1;border-top:1px solid #333;padding-top:4px">Unterschrift Verantwortliche Person</div></div>
               ${pdfRows.some(u=>u.conflict) ? `<p style="color:#b91c1c;font-size:10px">* Vorläufiger Wert: Zeitüberschneidungen, fehlende Pausen oder widersprüchliche Einträge prüfen. Keine endgültige Lohnabrechnung.</p>` : ""}
               <div class="footer">
                 <div>
@@ -1612,7 +1632,7 @@ export default function PregledSatiPage() {
                 </div>
 
                 <div style="text-align:right;">
-                  Inweg 3<br />
+                  Innweg 3<br />
                   A-6170 Zirl
                 </div>
               </div>
