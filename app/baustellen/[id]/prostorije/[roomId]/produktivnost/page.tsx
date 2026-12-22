@@ -314,7 +314,7 @@ export default function ProduktivnostPage() {
   const roomId = String(params.roomId);
 
   const [lang, setLang] = useState("ba");
-  const [mode, setMode] = useState<"hours" | "quantity">("hours");
+  const mode = searchParams.get("mode") === "quantity" ? "quantity" : "hours";
   const [history, setHistory] = useState<any[]>([]);
   async function loadPositionHistory() {
     const rows:any[] = [];
@@ -327,7 +327,7 @@ export default function ProduktivnostPage() {
     setHistory(rows);
   }
   useEffect(()=>{void loadPositionHistory();},[]);
-  const modeText:Record<string,string[]>={de:["Tagesleistung (h)","Aufmaß"],ba:["Dnevna produktivnost (h)","Završne količine"],uz:["Kunlik ish (soat)","Yakuniy miqdor"],en:["Daily work (h)","Final quantities"],cz:["Denní výkon (h)","Konečné množství"]};
+  const modeText:Record<string,string[]>={de:["Tagesleistung (h)","Aufmaß"],ba:["Dnevni unos (h)","Završno mjerenje"],uz:["Kunlik ish (soat)","Yakuniy miqdor"],en:["Daily work (h)","Final quantities"],cz:["Denní výkon (h)","Konečné množství"]};
 
   const [radnik, setRadnik] = useState("");
   const [aktivnaPozicija, setAktivnaPozicija] = useState<any | null>(null);
@@ -336,7 +336,7 @@ export default function ProduktivnostPage() {
   const [format, setFormat] = useState("");
 
   const [slobodniNaziv, setSlobodniNaziv] = useState("");
-  const [slobodnaJedinica, setSlobodnaJedinica] = useState("h");
+  const [slobodnaJedinica, setSlobodnaJedinica] = useState(mode === "hours" ? "h" : "m²");
 
   const [unosi, setUnosi] = useState<any[]>([]);
   // Ponuda se učitava samo kada radnik otvori kontrolu na dnu stranice.
@@ -345,6 +345,7 @@ export default function ProduktivnostPage() {
 
   const t = translations[lang] || translations.ba;
 
+  const visibleEntries = unosi.filter(row => mode === "hours" ? String(row.jedinica || "").trim().toLowerCase() === "h" : !!String(row.jedinica || "").trim() && String(row.jedinica).trim().toLowerCase() !== "h");
   const ukupnoProduktivnostSati = unosi.reduce((total, row) => {
     if (String(row.jedinica).toLowerCase() === "h") {
       return total + Number(row.kolicina || 0);
@@ -462,7 +463,7 @@ export default function ProduktivnostPage() {
 
     const brojKolicina = Number(String(kolicina).replace(",", "."));
 
-    if (!kolicina || Number.isNaN(brojKolicina) || brojKolicina <= 0) {
+    if (!kolicina || !Number.isFinite(brojKolicina) || brojKolicina <= 0) {
       alert(t.enterQuantity);
       return;
     }
@@ -565,9 +566,10 @@ export default function ProduktivnostPage() {
         ← {t.back}
       </Link>
 
-      <h1 style={styles.title}>{t.title}</h1>
+      <h1 style={{...styles.title,color:mode==="hours"?"#60a5fa":"#4ade80"}}>{(modeText[lang]||modeText.de)[mode==="hours"?0:1]}</h1>
+      <p style={{marginBottom:16}}>{({ba:["Unesi samo utrošene sate po vrsti rada (h).","Unesi samo izmjerene količine (m², lfm, kom)."],de:["Nur Arbeitsdauer je Tätigkeit (h) eintragen.","Nur gemessene Mengen (m², lfm, Stk.) eintragen."],en:["Enter only time spent per activity (h).","Enter only measured quantities (m², lfm, pcs)."],uz:["Faqat ish vaqtini soatlarda kiriting.","Faqat o‘lchangan miqdorlarni kiriting."],cz:["Zadejte pouze čas práce v hodinách.","Zadejte pouze naměřené množství."]} as Record<string,string[]>)[lang]?.[mode==="hours"?0:1]}</p>
 
-      {!aktivnaPozicija && <div style={{display:"flex",gap:8,marginBottom:12}}>{(["hours","quantity"] as const).map((m,i)=><button type="button" key={m} onClick={()=>{setMode(m);setSlobodnaJedinica(m==="hours"?"h":"m²");}} style={{flex:1,padding:12,border:"1px solid #888",borderRadius:8,fontWeight:mode===m?700:400,background:mode===m?"#dbeafe":"transparent",color:mode===m?"#172554":"inherit"}}>{(modeText[lang]||modeText.de)[i]}</button>)}</div>}
+
       {(!aktivnaPozicija ||
         (aktivnaPozicija && !isFreePosition(aktivnaPozicija))) && (
         <section style={styles.box}>
@@ -695,7 +697,7 @@ export default function ProduktivnostPage() {
               setKolicina("");
               setFormat("");
               setSlobodniNaziv("");
-              setSlobodnaJedinica("h");
+              setSlobodnaJedinica(mode==="hours"?"h":"m²");
             }}
             style={styles.backButton}
           >
@@ -713,17 +715,16 @@ export default function ProduktivnostPage() {
                 style={styles.input}
               />
 
-              <select
+              {mode==="quantity" ? <select
                 value={slobodnaJedinica}
                 onChange={(e) => setSlobodnaJedinica(e.target.value)}
                 style={styles.input}
               >
-                <option value="h">h</option>
                 <option value="m²">m²</option>
                 <option value="lfm">lfm</option>
                 <option value="Stk.">Stk.</option>
                 <option value="m">m</option>
-              </select>
+              </select> : <strong>h</strong>}
             </>
           )}
 
@@ -757,12 +758,12 @@ export default function ProduktivnostPage() {
 
       <section style={styles.box}>
         <h2 style={styles.subtitle}>
-          {t.list} ({unosi.length})
+          {(modeText[lang]||modeText.de)[mode==="hours"?0:1]} ({visibleEntries.length})
         </h2>
 
-        {unosi.length === 0 && <p style={styles.emptyText}>{t.noEntries}</p>}
+        {visibleEntries.length === 0 && <p style={styles.emptyText}>{t.noEntries}</p>}
 
-        {unosi.map((u) => (
+        {visibleEntries.map((u) => (
           <div key={u.id} style={styles.savedCard}>
             <strong>{prikazSpremljenePozicije(u.pozicija)}</strong>
 
@@ -807,7 +808,7 @@ export default function ProduktivnostPage() {
       </section>
 
       {/* Poput materijala: kontrola ponude na kraju, zatvorena dok je radnik ne zatraži. */}
-      <details style={styles.offerPlanDetails} onToggle={(e) => setOfferPlanOpen(e.currentTarget.open)}>
+      {mode==="quantity" && <details style={styles.offerPlanDetails} onToggle={(e) => setOfferPlanOpen(e.currentTarget.open)}>
         <summary style={styles.offerPlanSummary}>
           <span style={{ flex: 1, minWidth: 0 }}>
             <strong style={{ display: "block", fontSize: "15px" }}>
@@ -831,7 +832,7 @@ export default function ProduktivnostPage() {
             onSaved={() => void loadProduktivnost()}
           />}
         </div>
-      </details>
+      </details>}
     </main>
   );
 }

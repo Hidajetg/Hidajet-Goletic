@@ -1012,9 +1012,14 @@ export default function BaustellePregledPage() {
                 </div>
               )}
 
-              <h3 style={subTitleStyle}>{t.performance}</h3>
+              {[
+                { title: ({ba:"Dnevni unos – utrošeni sati",de:"Tageseingabe – Arbeitsdauer",en:"Daily entries – hours",uz:"Kunlik ish soatlari",cz:"Denní záznam – hodiny"})[lang], color:"#2563eb", rows: roomProductivity.filter(x=>String(x.jedinica||"").trim().toLowerCase()==="h") },
+                { title: ({ba:"Završno mjerenje",de:"Aufmaß",en:"Final measurement",uz:"Yakuniy o‘lchov",cz:"Konečné měření"})[lang], color:"#15803d", rows: roomProductivity.filter(x=>!!String(x.jedinica||"").trim()&&String(x.jedinica).trim().toLowerCase()!=="h") },
+                { title: ({ba:"Unosi bez jedinice – provjera",de:"Einträge ohne Einheit – Prüfung",en:"Entries without units – review",uz:"Birliksiz yozuvlar",cz:"Záznamy bez jednotky – kontrola"})[lang], color:"#b45309", rows: roomProductivity.filter(x=>!String(x.jedinica||"").trim()) }
+              ].filter((group,index)=>index<2||group.rows.length>0).map((group,index)=><div key={index}>
+              <h3 style={{...subTitleStyle,color:group.color}}>{group.title}</h3>
 
-              {roomProductivity.length === 0 ? (
+              {group.rows.length === 0 ? (
                 <p style={mutedTextStyle}>{t.noProductivity}</p>
               ) : (
                 <div style={tableWrapStyle}>
@@ -1031,7 +1036,7 @@ export default function BaustellePregledPage() {
                     </thead>
 
                     <tbody>
-                      {roomProductivity.map((item: any) => (
+                      {group.rows.map((item: any) => (
                         <tr key={item.id}>
                           <td style={tdStyle}>
                             {formatDate(item.datum)}
@@ -1062,6 +1067,8 @@ export default function BaustellePregledPage() {
                   </table>
                 </div>
               )}
+
+              </div>)}
 
               <h3 style={subTitleStyle}>{t.photoDocs}</h3>
 
