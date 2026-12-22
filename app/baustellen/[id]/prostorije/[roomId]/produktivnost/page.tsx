@@ -307,6 +307,30 @@ const pozicije = [
 export default function ProduktivnostPage() {
   const params = useParams();
   const searchParams = useSearchParams();
+  const requestedMode = searchParams.get("mode");
+  const requestedDate = searchParams.get("datum");
+  const mode = requestedMode === "quantity" ? "quantity" : requestedMode === "hours" || (!requestedMode && requestedDate) ? "hours" : "menu";
+  const [lang, setLang] = useState("ba");
+  useEffect(() => { setLang(localStorage.getItem("lang") || "ba"); }, []);
+  const base = `/baustellen/${params.id}/prostorije/${params.roomId}/produktivnost`;
+  const dateSuffix = requestedDate ? `&datum=${encodeURIComponent(requestedDate)}` : "";
+  const t = translations[lang] || translations.ba;
+  const labels = ({ba:["Dnevni unos (h)","Završno mjerenje","Unesi utrošene sate po vrsti rada.","Unesi izmjerene količine (m², lfm, kom)."],de:["Tageseingabe (h)","Aufmaß","Arbeitsdauer je Tätigkeit eintragen.","Gemessene Mengen (m², lfm, Stk.) eintragen."],en:["Daily entry (h)","Final measurement","Enter time spent per activity.","Enter measured quantities (m², lfm, pcs)."],uz:["Kunlik ish (soat)","Yakuniy o‘lchov","Ish vaqtini soatlarda kiriting.","O‘lchangan miqdorlarni kiriting."],cz:["Denní záznam (h)","Konečné měření","Zadejte čas práce v hodinách.","Zadejte naměřené množství."]} as Record<string,string[]>)[lang] || ["Dnevni unos (h)","Završno mjerenje","Unesi utrošene sate po vrsti rada.","Unesi izmjerene količine (m², lfm, kom)."];
+  if (mode !== "menu") return <ProductivityEntry key={mode + dateSuffix} />;
+  return <main style={styles.page}>
+    <Link href={`/baustellen/${params.id}/prostorije/${params.roomId}`} style={styles.backLink}>← {t.back}</Link>
+    <h1 style={styles.title}>{t.title}</h1>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,240px),1fr))",gap:12,marginTop:16}}>
+      {(["hours","quantity"] as const).map((value,index)=><Link key={value} href={`${base}?mode=${value}${dateSuffix}`} style={{display:"flex",flexDirection:"column",gap:8,padding:20,minHeight:90,justifyContent:"center",borderRadius:12,background:index===0?"#1d4ed8":"#15803d",color:"#fff",textDecoration:"none",textAlign:"center"}}>
+        <strong>{labels[index]}</strong><small>{labels[index+2]}</small>
+      </Link>)}
+    </div>
+  </main>;
+}
+
+function ProductivityEntry() {
+  const params = useParams();
+  const searchParams = useSearchParams();
   const requestedDate = searchParams.get("datum");
   const productivityDate = requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : new Date().toLocaleDateString("en-CA");
 
@@ -327,7 +351,7 @@ export default function ProduktivnostPage() {
     setHistory(rows);
   }
   useEffect(()=>{void loadPositionHistory();},[]);
-  const modeText:Record<string,string[]>={de:["Tagesleistung (h)","Aufmaß"],ba:["Dnevni unos (h)","Završno mjerenje"],uz:["Kunlik ish (soat)","Yakuniy miqdor"],en:["Daily work (h)","Final quantities"],cz:["Denní výkon (h)","Konečné množství"]};
+  const modeText:Record<string,string[]>={de:["Tageseingabe (h)","Aufmaß"],ba:["Dnevni unos (h)","Završno mjerenje"],uz:["Kunlik ish (soat)","Yakuniy o‘lchov"],en:["Daily entry (h)","Final measurement"],cz:["Denní záznam (h)","Konečné měření"]};
 
   const [radnik, setRadnik] = useState("");
   const [aktivnaPozicija, setAktivnaPozicija] = useState<any | null>(null);
@@ -560,10 +584,10 @@ export default function ProduktivnostPage() {
   return (
     <main style={styles.page}>
       <Link
-        href={`/baustellen/${baustelleId}/prostorije/${roomId}`}
+        href={`/baustellen/${baustelleId}/prostorije/${roomId}/produktivnost?mode=menu${requestedDate ? `&datum=${encodeURIComponent(requestedDate)}` : ""}`}
         style={styles.backLink}
       >
-        ← {t.back}
+        ← {t.title}
       </Link>
 
       <h1 style={{...styles.title,color:mode==="hours"?"#60a5fa":"#4ade80"}}>{(modeText[lang]||modeText.de)[mode==="hours"?0:1]}</h1>
