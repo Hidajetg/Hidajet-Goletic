@@ -315,16 +315,38 @@ export default function ProduktivnostPage() {
   const base = `/baustellen/${params.id}/prostorije/${params.roomId}/produktivnost`;
   const dateSuffix = requestedDate ? `&datum=${encodeURIComponent(requestedDate)}` : "";
   const t = translations[lang] || translations.ba;
-  const labels = ({ba:["Dnevni unos (h)","Završno mjerenje","Unesi utrošene sate po vrsti rada.","Unesi izmjerene količine (m², lfm, kom)."],de:["Tageseingabe (h)","Aufmaß","Arbeitsdauer je Tätigkeit eintragen.","Gemessene Mengen (m², lfm, Stk.) eintragen."],en:["Daily entry (h)","Final measurement","Enter time spent per activity.","Enter measured quantities (m², lfm, pcs)."],uz:["Kunlik ish (soat)","Yakuniy o‘lchov","Ish vaqtini soatlarda kiriting.","O‘lchangan miqdorlarni kiriting."],cz:["Denní záznam (h)","Konečné měření","Zadejte čas práce v hodinách.","Zadejte naměřené množství."]} as Record<string,string[]>)[lang] || ["Dnevni unos (h)","Završno mjerenje","Unesi utrošene sate po vrsti rada.","Unesi izmjerene količine (m², lfm, kom)."];
+  const menuLabels: Record<string,string[]> = {
+    ba: ["Produktivnost i mjerenje", "Dnevni unos", "Završno mjerenje", "Koliko sati sam radio na pojedinoj poziciji?", "Koliko sam stvarno izveo radova?", "Jedinica: sati (h)", "Jedinice: m², lfm, kom"],
+    de: ["Leistung und Aufmaß", "Tageseingabe", "Aufmaß", "Wie viele Stunden habe ich je Position gearbeitet?", "Welche Arbeitsmengen habe ich tatsächlich ausgeführt?", "Einheit: Stunden (h)", "Einheiten: m², lfm, Stk."],
+    en: ["Productivity and measurement", "Daily entry", "Final measurement", "How many hours did I spend on each task?", "How much work did I actually complete?", "Unit: hours (h)", "Units: m², lfm, pcs"],
+    uz: ["Unumdorlik va o‘lchov", "Kunlik ish", "Yakuniy o‘lchov", "Har bir ishga necha soat sarfladim?", "Amalda qancha ish bajardim?", "Birlik: soat (h)", "Birliklar: m², pog. m, dona"],
+    cz: ["Produktivita a měření", "Denní záznam", "Konečné měření", "Kolik hodin jsem pracoval na jednotlivých položkách?", "Kolik práce jsem skutečně provedl?", "Jednotka: hodiny (h)", "Jednotky: m², bm, ks"]
+  };
+  const labels = menuLabels[lang] || menuLabels.ba;
   if (mode !== "menu") return <ProductivityEntry key={mode + dateSuffix} />;
   return <main style={styles.page}>
-    <Link href={`/baustellen/${params.id}/prostorije/${params.roomId}`} style={styles.backLink}>← {t.back}</Link>
-    <h1 style={styles.title}>{t.title}</h1>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,240px),1fr))",gap:12,marginTop:16}}>
-      {(["hours","quantity"] as const).map((value,index)=><Link key={value} href={`${base}?mode=${value}${dateSuffix}`} style={{display:"flex",flexDirection:"column",gap:8,padding:20,minHeight:90,justifyContent:"center",borderRadius:12,background:index===0?"#1d4ed8":"#15803d",color:"#fff",textDecoration:"none",textAlign:"center"}}>
-        <strong>{labels[index]}</strong><small>{labels[index+2]}</small>
-      </Link>)}
-    </div>
+    <section style={{maxWidth:800,margin:"0 auto",background:"#121212",borderRadius:18,padding:"clamp(14px, 3vw, 18px)"}}>
+      <Link href={`/baustellen/${params.id}/prostorije/${params.roomId}`} style={{...styles.backLink,fontWeight:400,color:"#6595ff",fontSize:14}}>← {t.back}</Link>
+      <h1 style={{...styles.title,fontSize:18,marginTop:16,marginBottom:14}}>{labels[0]}</h1>
+      <div style={{display:"flex",flexDirection:"column",gap:12}}>
+        {(["hours","quantity"] as const).map((value,index)=>{
+          const daily = index === 0;
+          const accent = daily ? "#86baff" : "#7de4b1";
+          const secondary = daily ? "#c3ddff" : "#b9ebd3";
+          return <Link key={value} href={`${base}?mode=${value}${dateSuffix}`} style={{display:"flex",alignItems:"center",gap:12,padding:"18px 16px",minHeight:108,borderRadius:12,background:daily?"#153457":"#154537",color:"#fff",textDecoration:"none",WebkitTapHighlightColor:"transparent"}}>
+            <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}>
+              {daily ? <><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l-3.5 3.5"/></> : <><rect x="2" y="8" width="20" height="8" rx="1.5" transform="rotate(45 12 12)"/><path d="m6.3 7.7 2-2m1.5 5.5 2-2m1.5 5.5 2-2m1.5 5.5 2-2"/></>}
+            </svg>
+            <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:7}}>
+              <strong style={{fontSize:18,lineHeight:1.25,textTransform:"uppercase"}}>{labels[index+1]}</strong>
+              <span style={{fontSize:15,lineHeight:1.45,color:secondary}}>{labels[index+3]}</span>
+              <small style={{fontSize:13,lineHeight:1.4,color:secondary}}>{labels[index+5]}</small>
+            </div>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0}}><path d="m9 6 6 6-6 6"/></svg>
+          </Link>;
+        })}
+      </div>
+    </section>
   </main>;
 }
 
