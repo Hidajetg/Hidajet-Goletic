@@ -90,6 +90,15 @@ function estimateAccruedVacation(name: string, year: number, asOf: string): numb
 
 const SATI_PO_DANU = 8.5;
 const SATI_GODISNJEG_PO_DANU = 8;
+function publicHoliday(date: string): string {
+  const y=Number(date.slice(0,4));
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+  const easter=Date.UTC(y,Math.floor((h+l-7*m+114)/31)-1,(h+l-7*m+114)%31+1);
+  const fixed: Record<string,string>={"01-01":"Neujahr","01-06":"Heilige Drei Könige","05-01":"Staatsfeiertag","08-15":"Mariä Himmelfahrt","10-26":"Nationalfeiertag","11-01":"Allerheiligen","12-08":"Mariä Empfängnis","12-25":"Christtag","12-26":"Stephanitag"};
+  const movable: Record<string,string>={};
+  for(const [offset,name] of [[1,"Ostermontag"],[39,"Christi Himmelfahrt"],[50,"Pfingstmontag"],[60,"Fronleichnam"]] as const) movable[new Date(easter+offset*86400000).toISOString().slice(0,10)]=name;
+  return fixed[date.slice(5)] || movable[date] || "";
+}
 
 const PDF_BUCKET = "pdf-assets";
 const PDF_SIDE_IMAGE = "strana.png";
@@ -913,7 +922,7 @@ export default function PregledSatiPage() {
         return;
       }
 
-      const dates = getDatesBetween(absenceFrom, absenceTo);
+      const dates = getDatesBetween(absenceFrom, absenceTo).filter(date => absenceType === "PRAZNIK" ? Boolean(publicHoliday(date)) : !publicHoliday(date));
 
       if (dates.length === 0) {
         alert(t.enterDate);
@@ -950,7 +959,7 @@ export default function PregledSatiPage() {
         }
 
         const existingDates = new Set(
-          (existingVacation || []).map((item: any) => String(item.datum))
+          (existingVacation || []).map((item: any) => String(item.datum)).filter(date => !publicHoliday(date))
         );
 
         datesToInsert = dates.filter((datum) => !existingDates.has(datum));
@@ -981,9 +990,7 @@ export default function PregledSatiPage() {
         return;
       }
 
-      const satiZaDan = isGodisnjiTip(absenceType)
-        ? SATI_GODISNJEG_PO_DANU
-        : SATI_PO_DANU;
+      const satiZaDan = SATI_GODISNJEG_PO_DANU;
 
       const inserts = datesToInsert.map((datum) => ({
         baustelle_id: null,
@@ -1090,8 +1097,16 @@ export default function PregledSatiPage() {
       const first = items[0];
       const radnik = String(first.radnik || "").toLowerCase() === "ramiz" ? "Ramiz Suvankulov" : first.radnik;
       const locations = Array.from(new Set(items.map(getLocationText).filter(x => x !== "-")));
+      const holiday = publicHoliday(first.datum);
+      const hasWork = items.some(u => !u.tip_unosa || u.tip_unosa === "RAD");
       const vacation = items.some(u => isGodisnjiTip(u.tip_unosa));
-      if (vacation) return { datum:first.datum, radnik, startMinutes:null, endMinutes:null, pause:0, hours:SATI_GODISNJEG_PO_DANU, locations:[], conflict:items.some(u => !isGodisnjiTip(u.tip_unosa)), intervals:[] as {start:number;end:number}[] };
+      const sick = items.some(u => u.tip_unosa === "BOLOVANJE");
+      const holidayEntry = items.some(u => u.tip_unosa === "PRAZNIK");
+      if (!hasWork && (holiday || holidayEntry || sick || vacation)) {
+        const kind = holiday || holidayEntry ? "PRAZNIK" : sick ? "BOLOVANJE" : "GODISNJI";
+        return {datum:first.datum,radnik,startMinutes:null,endMinutes:null,pause:0,hours:8,locations:[],kind,holiday,conflict:items.length>1,intervals:[] as {start:number;end:number}[]};
+      }
+      
       const work = items.filter(u => !u.tip_unosa || u.tip_unosa === "RAD");
       const intervals: {start:number;end:number;pause:number}[] = [];
       let conflict = false;
@@ -1119,7 +1134,7 @@ export default function PregledSatiPage() {
       if (absences.length && work.length) conflict = true;
       const absenceHours = absences.length && !work.length ? Number(absences[0].ukupno_sati || absences[0].sati || 0) : 0;
       if (absences.length>1 || (netMinutes>360 && pauseMinutes<30)) conflict = true;
-      return { datum:first.datum,radnik,startMinutes:merged[0]?.start ?? null,endMinutes:merged[merged.length-1]?.end ?? null,pause:pauseMinutes/60,hours:Math.round(netMinutes/60*100)/100+absenceHours,locations,conflict,intervals:merged };
+      return { datum:first.datum,radnik,startMinutes:merged[0]?.start ?? null,endMinutes:merged[merged.length-1]?.end ?? null,pause:pauseMinutes/60,hours:Math.round(netMinutes/60*100)/100+absenceHours,locations,conflict,kind:"RAD",holiday,intervals:merged };
     }).sort((a,b)=>String(a.datum).localeCompare(String(b.datum)) || String(a.radnik).localeCompare(String(b.radnik)));
   }
 
@@ -1138,6 +1153,12 @@ export default function PregledSatiPage() {
 
     const monthLabel = germanMonthNames[month - 1];
     const pdfRows = buildPdfRows();
+    const formatHours = (hours:number) => hours.toLocaleString("de-AT",{minimumFractionDigits:2,maximumFractionDigits:2})+" h";
+    const categories = [["RAD","Arbeitsstunden"],["GODISNJI","Urlaub"],["BOLOVANJE","Krankenstand"],["PRAZNIK","Gesetzliche Feiertage"]];
+    const summaryHtml = categories.map(([kind,label]) => {
+      const rows=pdfRows.filter(row=>row.kind===kind);
+      return `<div class="summary-box"><div class="summary-label">${label}</div><div class="summary-value">${kind==="RAD"?"":rows.length+" Tage · "}${formatHours(rows.reduce((sum,row)=>sum+row.hours,0))}</div></div>`;
+    }).join("");
 
     const rowsHtml = pdfRows
       .map((u: any) => {
@@ -1145,15 +1166,15 @@ export default function PregledSatiPage() {
           u.locations && u.locations.length > 0 ? u.locations.join(" / ") : "-";
 
         return `
-          <tr>
+          <tr class="${u.holiday ? "holiday-row" : ""}">
             <td>${safeText(formatDate(u.datum))}</td>
             <td>${safeText(getGermanWeekday(u.datum))}</td>
             <td>${safeText(u.radnik || "")}</td>
             <td>${safeText(u.intervals.length > 1 ? u.intervals.map((i:any)=>minutesToTime(i.start)).join(" / ") : minutesToTime(u.startMinutes))}</td>
-            <td>${safeText(String(u.pause ?? "0"))}</td>
+            <td>${safeText(Number(u.pause || 0).toLocaleString("de-AT"))}</td>
             <td>${safeText(u.intervals.length > 1 ? u.intervals.map((i:any)=>minutesToTime(i.end)).join(" / ") : minutesToTime(u.endMinutes))}</td>
-            <td class="hours-cell">${Number(u.hours || 0).toFixed(2)} h${u.conflict ? " *" : ""}</td>
-            <td>${safeText(locationText)}</td>
+            <td class="hours-cell">${formatHours(Number(u.hours || 0))}${u.conflict ? " *" : ""}</td>
+            <td>${safeText(u.kind === "PRAZNIK" ? "Feiertag – "+(u.holiday || "") : u.kind === "GODISNJI" ? "Urlaub" : u.kind === "BOLOVANJE" ? "Krankenstand" : locationText+(u.holiday ? " · "+u.holiday : ""))}</td>
           </tr>
         `;
       })
@@ -1465,6 +1486,7 @@ export default function PregledSatiPage() {
               background: #ffffff;
             }
 
+            tbody tr.holiday-row td { color:#b91c1c; background:#fff0f0; font-weight:700; }
             .hours-cell {
               font-weight: 900;
               color: #111111;
@@ -1544,8 +1566,8 @@ export default function PregledSatiPage() {
                 </div>
 
                 <div class="summary-box">
-                  <div class="summary-label">Fond Arbeitszeiten</div>
-                  <div class="summary-value">${normaSati.toFixed(1)} h</div>
+                  <div class="summary-label">Sollstunden</div>
+                  <div class="summary-value">${formatHours(normaSati)}</div>
                 </div>
               </div>
 
@@ -1566,7 +1588,7 @@ export default function PregledSatiPage() {
                     <th style="width: 10%;">Pausenzeit</th>
                     <th style="width: 12%;">Arbeitsende</th>
                     <th style="width: 12%;">Arbeitsdauer</th>
-                    <th style="width: 15%;">Lokacija</th>
+                    <th style="width: 15%;">Arbeitsort / Abwesenheit</th>
                   </tr>
                 </thead>
 
@@ -1578,6 +1600,10 @@ export default function PregledSatiPage() {
                 </tbody>
               </table>
 
+              <div class="table-header"><h2>Monatszusammenfassung</h2></div>
+              <div class="summary-grid" style="grid-template-columns:repeat(4,1fr)">
+                ${summaryHtml}
+              </div>
               ${pdfRows.some(u=>u.conflict) ? `<p style="color:#b91c1c;font-size:10px">* Vorläufiger Wert: Zeitüberschneidungen, fehlende Pausen oder widersprüchliche Einträge prüfen. Keine endgültige Lohnabrechnung.</p>` : ""}
               <div class="footer">
                 <div>
@@ -1652,15 +1678,11 @@ export default function PregledSatiPage() {
   const dailyRows = buildPdfRows();
   const ukupnoSati = dailyRows.reduce((sum, item) => sum + item.hours, 0);
 
-  const bolovanjeDani = unosi.filter(
-    (item) => item.tip_unosa === "BOLOVANJE"
-  ).length;
+  const bolovanjeDani = dailyRows.filter(item => item.kind === "BOLOVANJE").length;
 
-  const godisnjiDani = godisnjiKljuceviUMjesecu.size;
+  const godisnjiDani = dailyRows.filter(item => item.kind === "GODISNJI").length;
 
-  const praznikDani = unosi.filter(
-    (item) => item.tip_unosa === "PRAZNIK"
-  ).length;
+  const praznikDani = dailyRows.filter(item => item.kind === "PRAZNIK").length;
 
   const radniDani = getWorkdaysInMonth(year, month);
   const brojAktivnihRadnika = activeWorkerNames.length;
@@ -1687,7 +1709,7 @@ export default function PregledSatiPage() {
   const vacationNumber = (value: number | null) => value === null ? "—" : new Intl.NumberFormat(({ba:"bs",de:"de-AT",cz:"cs",uz:"uz",en:"en"} as Record<string,string>)[lang] || "en", {maximumFractionDigits:2}).format(value);
 
   const godisnjiIskoristenoGodina = new Set(
-    godisnjiGodinaUnosi.map(
+    godisnjiGodinaUnosi.filter(item => !publicHoliday(item.datum)).map(
       (item: any) => `${item.radnik || ""}__${item.datum}`
     )
   ).size;
